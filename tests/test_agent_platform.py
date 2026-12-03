@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -11,7 +13,7 @@ PANEL_DIR = Path(__file__).resolve().parents[1] / "panel"
 sys.path.insert(0, str(PANEL_DIR))
 
 import app as panel_app
-from agent_platform.database import AgentPlatformDatabase
+from agent_platform.database import AgentPlatformDatabase, resolve_database_path
 from agent_platform.inference import ModelLifecycleManager, VISION_MODEL
 
 
@@ -56,6 +58,67 @@ class AgentPlatformTests(unittest.TestCase):
             "approvals",
             "audit_log",
         }.issubset(tables))
+
+    def test_database_uses_writable_persistent_directory(self):
+        persistent_root = Path(self.temporary_directory.name) / "persistent"
+        persistent_root.mkdir()
+
+        with patch.dict(os.environ, {
+            "AGENT_PLATFORM_DB": "",
+            "PERSISTENT_STORAGE_ROOT": str(persistent_root),
+        }):
+            path = resolve_database_path()
+
+        self.assertEqual(path, persistent_root / "linux-server" / "agent-platform.db")
+
+    def test_database_falls_back_when_persistent_directory_is_not_writable(self):
+        persistent_root = Path(self.temporary_directory.name) / "persistent"
+        persistent_root.mkdir()
+
+        with patch.dict(os.environ, {
+            "AGENT_PLATFORM_DB": "",
+            "PERSISTENT_STORAGE_ROOT": str(persistent_root),
+        }), patch("agent_platform.database.os.access", return_value=False):
+            with self.assertWarnsRegex(RuntimeWarning, "not writable"):
+                path = resolve_database_path()
+
+        self.assertEqual(path, Path.home() / "bot-server" / "agent-platform.db")
+
+    def test_database_falls_back_when_persistent_directory_cannot_be_created(self):
+        persistent_root = Path(self.temporary_directory.name) / "persistent"
+        persistent_root.mkdir()
+
+        with patch.dict(os.environ, {
+            "AGENT_PLATFORM_DB": "",
+            "PERSISTENT_STORAGE_ROOT": str(persistent_root),
+        }), patch("agent_platform.database.Path.mkdir", side_effect=PermissionError):
+            with self.assertWarnsRegex(RuntimeWarning, "not writable"):
+                path = resolve_database_path()
+
+        self.assertEqual(path, Path.home() / "bot-server" / "agent-platform.db")
+
+    def test_database_respects_explicit_path(self):
+        configured_path = Path(self.temporary_directory.name) / "custom" / "agents.db"
+
+        with patch.dict(os.environ, {
+            "AGENT_PLATFORM_DB": str(configured_path),
+            "PERSISTENT_STORAGE_ROOT": "/unavailable",
+        }):
+            path = resolve_database_path()
+
+        self.assertEqual(path, configured_path)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file permissions required")
+    def test_database_file_permissions_are_restricted(self):
+        connection = self.database.connect()
+        try:
+            for suffix in ("", "-wal", "-shm"):
+                database_file = Path(f"{self.database.path}{suffix}")
+                if database_file.exists():
+                    file_mode = stat.S_IMODE(database_file.stat().st_mode)
+                    self.assertEqual(file_mode & 0o077, 0, database_file)
+        finally:
+            connection.close()
 
     def test_agent_registry_can_create_and_delete_agent(self):
         response = self.client.post(

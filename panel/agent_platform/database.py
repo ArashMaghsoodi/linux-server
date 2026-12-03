@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import warnings
 from pathlib import Path
 
 
@@ -147,11 +148,32 @@ class AgentPlatformDatabase:
             os.makedirs(parent, mode=0o700, exist_ok=True)
 
     def connect(self):
+        if self.path != ":memory:":
+            try:
+                descriptor = os.open(
+                    self.path,
+                    os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                    0o600,
+                )
+            except FileExistsError:
+                os.chmod(self.path, 0o600)
+            else:
+                os.close(descriptor)
+
         connection = sqlite3.connect(self.path, timeout=30)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.execute("PRAGMA busy_timeout = 30000")
-        connection.execute("PRAGMA journal_mode = WAL")
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA busy_timeout = 30000")
+            connection.execute("PRAGMA journal_mode = WAL")
+            if self.path != ":memory:":
+                for suffix in ("", "-wal", "-shm"):
+                    database_file = f"{self.path}{suffix}"
+                    if os.path.exists(database_file):
+                        os.chmod(database_file, 0o600)
+        except (OSError, sqlite3.Error):
+            connection.close()
+            raise
         return connection
 
     def migrate(self):
@@ -168,9 +190,24 @@ def resolve_database_path():
         return Path(configured).expanduser()
 
     persistent_root = os.environ.get("PERSISTENT_STORAGE_ROOT", "/persistent-storage")
+    fallback = Path.home() / "bot-server" / "agent-platform.db"
     persistent = Path(persistent_root)
     if persistent.exists():
-        return persistent / "linux-server" / "agent-platform.db"
+        database_directory = persistent / "linux-server"
+        try:
+            database_directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+        except PermissionError:
+            pass
+        else:
+            if os.access(database_directory, os.W_OK | os.X_OK):
+                return database_directory / "agent-platform.db"
 
-    fallback = Path.home() / "bot-server" / "agent-platform.db"
+        warnings.warn(
+            f"Persistent agent database directory {database_directory} is not "
+            f"writable; using runner-local fallback {fallback}. This path may "
+            "not persist across runner replacements.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
     return fallback

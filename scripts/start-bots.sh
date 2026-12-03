@@ -316,7 +316,6 @@ export BOT_REGISTRY_PATH
 export BOT_CREDENTIALS_KEY_PATH
 export BOT_CREDENTIALS_KEY="$(tr -d '\n' < "$BOT_CREDENTIALS_KEY_PATH")"
 export PERSISTENT_STORAGE_ROOT="${PERSISTENT_STORAGE_ROOT:-/persistent-storage}"
-export AGENT_PLATFORM_DB="${AGENT_PLATFORM_DB:-$PERSISTENT_STORAGE_ROOT/linux-server/agent-platform.db}"
 export AGENT_INFERENCE_CONCURRENCY="${AGENT_INFERENCE_CONCURRENCY:-1}"
 if [ -f /tmp/ollama-models.env ]; then
     set -a
