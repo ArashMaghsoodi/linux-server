@@ -5,6 +5,9 @@ set -euo pipefail
 BASE_DIR="${HOME}/bot-server"
 PERSISTENT_STORAGE_ROOT="${PERSISTENT_STORAGE_ROOT:-/persistent-storage}"
 OLLAMA_MODELS="${OLLAMA_MODELS:-$PERSISTENT_STORAGE_ROOT/ollama-models}"
+OLLAMA_LOG_PATH="${OLLAMA_LOG_PATH:-/tmp/ollama.log}"
+OLLAMA_PID_PATH="${OLLAMA_PID_PATH:-/tmp/ollama.pid}"
+OLLAMA_MODELS_ENV_PATH="${OLLAMA_MODELS_ENV_PATH:-/tmp/ollama-models.env}"
 PRIMARY_MODEL="qwen3.5:2b"
 VISION_MODEL="hf.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF:Q4_K_M"
 
@@ -32,10 +35,26 @@ if ! command -v ollama >/dev/null 2>&1; then
     exit 1
 fi
 
-if ! curl -fsS --max-time 2 "http://${OLLAMA_HOST}/api/version" >/dev/null 2>&1; then
-    nohup ollama serve > /tmp/ollama.log 2>&1 &
-    echo "$!" > /tmp/ollama.pid
+if command -v systemctl >/dev/null 2>&1 \
+    && systemctl is-active --quiet ollama.service >/dev/null 2>&1; then
+    echo "Stopping installer-managed Ollama service to apply OLLAMA_MODELS=$OLLAMA_MODELS"
+    if [ "$(id -u)" -eq 0 ]; then
+        systemctl stop ollama.service
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo -n systemctl stop ollama.service
+    else
+        echo "ERROR: Cannot stop the installer-managed Ollama service."
+        exit 1
+    fi
 fi
+
+if curl -fsS --max-time 2 "http://${OLLAMA_HOST}/api/version" >/dev/null 2>&1; then
+    echo "ERROR: Ollama is already running outside the managed service; refusing to use an unknown model directory."
+    exit 1
+fi
+
+nohup ollama serve > "$OLLAMA_LOG_PATH" 2>&1 &
+echo "$!" > "$OLLAMA_PID_PATH"
 
 OLLAMA_READY=false
 for _ in $(seq 1 30); do
@@ -48,7 +67,7 @@ done
 
 if [ "$OLLAMA_READY" != "true" ]; then
     echo "ERROR: Ollama did not become ready within 30 seconds."
-    tail -n 40 /tmp/ollama.log 2>/dev/null || true
+    tail -n 40 "$OLLAMA_LOG_PATH" 2>/dev/null || true
     exit 1
 fi
 
@@ -65,15 +84,27 @@ for model in "$PRIMARY_MODEL" "$VISION_MODEL"; do
     fi
 done
 
-if ! ollama show "$PRIMARY_MODEL" >/dev/null 2>&1; then
-    echo "ERROR: Ollama model verification failed for '$PRIMARY_MODEL'."
-    exit 1
-fi
-if ! ollama show "$VISION_MODEL" >/dev/null 2>&1; then
-    echo "ERROR: Ollama model verification failed for '$VISION_MODEL'."
-    exit 1
-fi
+for model in "$PRIMARY_MODEL" "$VISION_MODEL"; do
+    if ! ollama show "$model" >/dev/null 2>&1; then
+        echo "ERROR: Ollama model verification failed for '$model'."
+        exit 1
+    fi
+    model_paths="$(ollama show --modelfile "$model" | awk '$1 == "FROM" {print $2}')"
+    if [ -z "$model_paths" ]; then
+        echo "ERROR: Could not determine the storage path for Ollama model '$model'."
+        exit 1
+    fi
+    while IFS= read -r model_path; do
+        case "$model_path" in
+            "$OLLAMA_MODELS"/blobs/*) ;;
+            *)
+                echo "ERROR: Ollama model '$model' is stored outside OLLAMA_MODELS: $model_path"
+                exit 1
+                ;;
+        esac
+    done <<< "$model_paths"
+done
 
-printf 'OLLAMA_MODELS=%s\n' "$OLLAMA_MODELS" > /tmp/ollama-models.env
-printf 'PERSISTENT_STORAGE_AVAILABLE=%s\n' "$PERSISTENT_AVAILABLE" >> /tmp/ollama-models.env
-echo "Ollama ready with primary=$PRIMARY_MODEL vision=$VISION_MODEL"
+printf 'OLLAMA_MODELS=%s\n' "$OLLAMA_MODELS" > "$OLLAMA_MODELS_ENV_PATH"
+printf 'PERSISTENT_STORAGE_AVAILABLE=%s\n' "$PERSISTENT_AVAILABLE" >> "$OLLAMA_MODELS_ENV_PATH"
+echo "Ollama ready with primary=$PRIMARY_MODEL vision=$VISION_MODEL storage=$OLLAMA_MODELS"
