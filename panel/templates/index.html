@@ -3257,7 +3257,6 @@ function getCurrentFileMention(editorId) {
     return { query: match[1], range };
 }
 
-function closeAssistantFileSuggestions() {
 function getCurrentAssistantMention() {
     return getCurrentFileMention('assistant-input');
 }
@@ -3266,6 +3265,7 @@ function getCurrentAgentMention() {
     return getCurrentFileMention('agent-input');
 }
 
+function closeAssistantFileSuggestions() {
     const suggestions = assistant.fileSuggestions;
     window.clearTimeout(suggestions.timer);
     suggestions.requestId += 1;
@@ -3362,7 +3362,6 @@ async function searchAssistantFiles(query, requestId) {
     }
 }
 
-function renderAssistantContent(target, content, mentions = []) {
 function closeAgentFileSuggestions() {
     const suggestions = state.agents.fileSuggestions;
     window.clearTimeout(suggestions.timer);
@@ -3460,6 +3459,7 @@ async function searchAgentFiles(query, requestId) {
     }
 }
 
+function renderAssistantContent(target, content, mentions = []) {
     target.replaceChildren();
     if (typeof content === 'string') {
         renderChatMessage(target, content);
@@ -3630,7 +3630,6 @@ async function addAssistantServerFile(entry) {
     }
 }
 
-function readAssistantImage(file, mimeType) {
 function insertAgentFileMention(entry, attachment) {
     const mention = getCurrentAgentMention();
     if (!mention || mention.query !== state.agents.fileSuggestions.query) return false;
@@ -3704,6 +3703,7 @@ async function addAgentServerFile(entry) {
     }
 }
 
+function readAssistantImage(file, mimeType) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
@@ -3821,16 +3821,15 @@ function removeAgentAttachment(index) {
 }
 
 function clearAgentAttachments() {
-    state.agents.attachments = [];
     const mentionIds = new Set(state.agents.attachments.map(attachment => attachment.mentionId).filter(Boolean));
     $('agent-input').querySelectorAll('[data-agent-attachment-id]').forEach(node => {
         if (mentionIds.has(node.dataset.agentAttachmentId)) node.remove();
     });
-    renderAgentAttachments();
+    state.agents.attachments = [];
     closeAgentFileSuggestions();
+    renderAgentAttachments();
 }
 
-async function onAssistantFilesSelected(event) {
 function reconcileAgentFileMentions() {
     const presentIds = new Set([...$('agent-input').querySelectorAll('[data-agent-attachment-id]')]
         .map(node => node.dataset.agentAttachmentId));
@@ -3846,6 +3845,7 @@ function onAgentInput() {
     queueAgentFileSearch();
 }
 
+async function onAssistantFilesSelected(event) {
     const files = Array.from(event.target.files || []);
     event.target.value = '';
     await addAssistantFiles(files);
@@ -4816,7 +4816,6 @@ function deleteAdjacentAssistantMention(direction) {
     return true;
 }
 
-function onAssistantInput() {
 function deleteAdjacentAgentMention(direction) {
     const mention = adjacentAgentMention(direction);
     if (!mention) return false;
@@ -4827,6 +4826,7 @@ function deleteAdjacentAgentMention(direction) {
     return true;
 }
 
+function onAssistantInput() {
     resizeAssistantInput();
     reconcileAssistantFileMentions();
     queueAssistantFileSearch();
@@ -5052,17 +5052,17 @@ function addAgentSkill() {
 }
 
 async function selectAgent(agentId) {
-    state.agents.selectedId = agentId;
     if (state.agents.request) stopAgentGeneration();
-    state.agents.sessionId = '';
+    state.agents.selectedId = agentId;
     setAgentComposerBusy(false);
+    state.agents.sessionId = '';
     state.agents.newChat = false;
     state.agents.sessions = [];
-    clearAgentAttachments();
     state.agents.messages = [];
     setAgentActivity('');
-    renderAgentList();
+    clearAgentAttachments();
     renderAgentMessages();
+    renderAgentList();
     try {
         const [agentData, sessionsData] = await Promise.all([
             apiJson(`/api/agents/registry/${encodeURIComponent(agentId)}`, {}, 'Could not load agent'),
@@ -5173,16 +5173,16 @@ function renderAgentMessages() {
 }
 
 async function openAgentSession(sessionId) {
-    state.agents.sessionId = sessionId;
     if (state.agents.request && state.agents.request.sessionId !== sessionId) {
         stopAgentGeneration();
     }
+    state.agents.sessionId = sessionId;
     state.agents.newChat = false;
-    clearAgentAttachments();
     state.agents.messages = [];
     setAgentActivity('');
-    renderAgentList();
+    clearAgentAttachments();
     renderAgentMessages();
+    renderAgentList();
     try {
         const data = await apiJson(`/api/agents/sessions/${encodeURIComponent(sessionId)}/messages`, {}, 'Could not load messages');
         if (state.agents.sessionId !== sessionId) return;
@@ -5248,8 +5248,8 @@ function startNewAgentChat() {
         showToast('Select an agent first.', 'error');
         return;
     }
-    state.agents.sessionId = '';
     if (state.agents.request) stopAgentGeneration();
+    state.agents.sessionId = '';
     state.agents.newChat = true;
     state.agents.messages = [];
     setAgentActivity('');
@@ -5295,7 +5295,6 @@ function resizeAgentInput() {
 }
 
 function onAgentInputKeydown(event) {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     const list = $('agent-file-suggestions');
     const suggestions = state.agents.fileSuggestions;
     if (!list.hidden) {
@@ -5323,6 +5322,7 @@ function onAgentInputKeydown(event) {
         event.preventDefault();
         return;
     }
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         sendAgentMessage();
     }
@@ -5493,7 +5493,6 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
     };
     state.agents.request = active;
     setAgentComposerBusy(true);
-    try {
     const progress = { started: false, failed: false };
     const slowTimer = window.setTimeout(() => {
         if (progress.started || state.agents.request !== active
@@ -5502,6 +5501,7 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
         setAgentActivity('Agent is working');
         if (state.agents.sessionId === active.sessionId || !active.sessionId) renderAgentMessages();
     }, 900);
+    try {
         if (!active.sessionId) {
             const created = await createAgentSession(controller.signal);
             if (!created) {
@@ -5958,8 +5958,8 @@ function bindEvents() {
     agentInput.addEventListener('input', onAgentInput);
     agentInput.addEventListener('keydown', onAgentInputKeydown);
     agentInput.addEventListener('paste', onAgentPaste);
-
     setAgentComposerBusy(false);
+
     // Assistant: sidebar
     $('sidebar-toggle-btn').addEventListener('click', toggleSidebar);
     $('new-chat-btn').addEventListener('click', newChat);
