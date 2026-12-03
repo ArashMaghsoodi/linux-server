@@ -52,6 +52,7 @@ stop_process "Hermes Agent (supervisor)" "/tmp/hermes.pid"
 pkill -TERM -f "hermes gateway" 2>/dev/null || true
 stop_process "Management Panel" "/tmp/panel.pid"
 stop_process "Cloudflare Tunnel" "/tmp/cloudflared.pid"
+stop_process "Ollama" "/tmp/ollama.pid"
 
 if command -v docker >/dev/null 2>&1; then
     docker stop 9router >/dev/null 2>&1 || sudo -n docker stop 9router >/dev/null 2>&1 || true

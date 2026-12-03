@@ -664,6 +664,15 @@ except ImportError:
 app.register_blueprint(create_assistant_blueprint(login_required, restart_hermes))
 register_terminal_routes(app, login_required)
 
+try:
+    from .agent_platform.blueprint import create_agents_blueprint
+except ImportError:
+    from agent_platform.blueprint import create_agents_blueprint
+
+agents_blueprint = create_agents_blueprint(login_required)
+app.register_blueprint(agents_blueprint)
+app.extensions["agent_platform_database"] = agents_blueprint.agent_platform_database
+
 
 def get_bot_proc(bot_key):
     definition = get_bot_definition(bot_key)

@@ -148,7 +148,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .metric.primary .chart { flex:1; min-height:210px; height:auto; }
 .metric:not(.primary) { display:flex; flex-direction:column; }
 .metric:not(.primary) .chart { height:150px; margin-top:auto; }
-.chart-y-axis, .chart-time-rail { color:var(--chart-rail-color); font-family:var(--mono); font-size:11px; font-variant-numeric:tabular-nums; }
+.chart-y-axis, .chart-time-rail { color:var(--chart-grid-color); font-family:var(--mono); font-size:11px; font-variant-numeric:tabular-nums; }
 .chart-y-axis { display:flex; flex-direction:column; justify-content:space-between; line-height:1; text-align:center; }
 .chart-plot { position:relative; min-width:0; min-height:0; }
 .chart-plot svg { width:100%; height:100%; display:block; overflow:visible; }
@@ -208,6 +208,71 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .bot-actions .btn-management { grid-column:auto; }
 .bot-actions .btn-stop { color:#b98280; }
 
+/* Agents workspace */
+.agent-workspace {
+  --agent-sidebar-width:220px; --agent-settings-width:260px;
+  min-height:560px; display:grid; grid-template-columns:var(--agent-sidebar-width) minmax(0,1fr) var(--agent-settings-width);
+  border:1px solid var(--line); background:var(--surface);
+}
+.agent-workspace.sidebar-collapsed { --agent-sidebar-width:46px; }
+.agent-workspace.settings-collapsed { --agent-settings-width:46px; }
+.agent-sidebar,.agent-settings { min-width:0; padding:10px; border-right:1px solid var(--line); overflow:hidden; }
+.agent-sidebar { display:flex; flex-direction:column; }
+.agent-settings { border-right:0; border-left:1px solid var(--line); }
+.agent-panel-header { min-height:32px; display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.agent-panel-title { min-width:0; white-space:nowrap; }
+.agent-panel-toggle { width:30px; min-width:30px; padding:4px; }
+.agent-sidebar-content,.agent-settings-content { min-width:0; min-height:0; }
+.agent-sidebar-content { overflow:auto; }
+.agent-settings-content { display:flex; flex-direction:column; gap:10px; margin-top:10px; }
+.agent-sidebar.is-collapsed,.agent-settings.is-collapsed { padding:8px; }
+.agent-sidebar.is-collapsed .agent-sidebar-content,.agent-settings.is-collapsed .agent-settings-content,
+.agent-sidebar.is-collapsed .agent-panel-title,.agent-settings.is-collapsed .agent-panel-title { display:none; }
+.agent-sidebar.is-collapsed .agent-panel-header,.agent-settings.is-collapsed .agent-panel-header { justify-content:center; }
+.agent-model-capsules { display:flex; flex-wrap:wrap; gap:6px; min-height:0; }
+.agent-model-capsule { max-width:100%; display:inline-flex; align-items:center; gap:6px; min-width:0; padding:4px 5px 4px 8px; border:1px solid #365c58; border-radius:999px; background:#162522; color:#b9e5d7; font-size:11px; }
+.agent-model-capsule-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-model-remove { width:20px; height:20px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:transparent; color:#b9d1c9; cursor:pointer; font-size:15px; line-height:1; }
+.agent-model-remove:hover { background:#29433c; color:#fff; }
+.agent-model-add { display:flex; gap:6px; margin-top:6px; }
+.agent-model-combo { flex:1; min-width:0; }
+.agent-model-combo .field { width:100%; }
+.agent-model-add .field { flex:1; min-width:0; }
+.agent-list { margin-top:10px; display:grid; gap:5px; }
+.agent-card { width:100%; border:1px solid var(--line); border-radius:5px; background:var(--surface-2); color:var(--text); padding:9px; text-align:left; cursor:pointer; }
+.agent-card.active { border-color:#365c58; background:#162522; }
+.agent-card small { display:block; margin-top:4px; color:var(--text-3); }
+.agent-session-list { display:grid; gap:3px; margin:7px 0 0 8px; padding-left:8px; border-left:1px solid var(--line); }
+.agent-session-button { width:100%; border:0; border-radius:4px; background:transparent; color:var(--text-2); padding:7px 8px; text-align:left; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-session-button:hover { background:var(--surface-2); color:var(--text); }
+.agent-session-button.active { background:#172421; color:var(--accent-2); }
+.agent-main { min-width:0; display:grid; grid-template-rows:auto minmax(360px,1fr) auto; }
+.agent-header { min-height:50px; display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
+.agent-header-identity { display:flex; align-items:baseline; gap:10px; min-width:0; }
+.agent-header-identity strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-messages { overflow:auto; padding:14px; display:flex; flex-direction:column; gap:8px; }
+.agent-message { max-width:82%; border:1px solid var(--line); border-radius:7px; padding:9px 11px; white-space:pre-wrap; }
+.agent-message.user { align-self:flex-end; background:#162024; }
+.agent-message.assistant { align-self:flex-start; background:var(--surface-2); }
+.agent-message-attachments { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:7px; }
+.agent-message-attachment-image { width:42px; height:42px; overflow:hidden; padding:0; border:1px solid var(--line-strong); border-radius:4px; background:var(--surface-2); cursor:zoom-in; }
+.agent-message-attachment-image img { width:100%; height:100%; object-fit:cover; }
+.agent-message-attachment-file { display:inline-flex; align-items:center; gap:5px; padding:4px 7px; border:1px solid var(--line); border-radius:4px; color:var(--text-2); font-size:10px; }
+.agent-main .assistant-composer { border-top:1px solid var(--line); padding:10px; display:grid; gap:8px; }
+@media (max-width:980px) {
+  .agent-workspace { --agent-sidebar-width:180px; --agent-settings-width:220px; }
+}
+@media (max-width:760px) {
+  .agent-workspace { grid-template-columns:1fr; }
+  .agent-sidebar { border-right:0; border-bottom:1px solid var(--line); }
+  .agent-sidebar.is-collapsed,.agent-settings.is-collapsed { height:48px; }
+  .agent-list { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
+  .agent-session-list { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
+  .agent-main { min-height:520px; }
+  .agent-header { gap:8px; padding:8px; }
+  .agent-header .btn { flex:0 0 auto; }
+}
+
 /* Forms */
 .btn { min-height:32px; padding:6px 10px; display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1px solid #344148; border-radius:5px; background:#151b1e; color:#aeb9ba; cursor:pointer; text-decoration:none; font-size:10px; font-weight:650; transition:background .15s,border-color .15s,color .15s,transform .15s; }
 @media (hover:hover) { .btn:hover:not(:disabled) { background:#1b2327; border-color:#4a5a60; color:#eef3f2; } }
@@ -246,6 +311,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .model-combo-list { position:fixed; top:0; left:0; max-height:min(220px,calc(100vh - 16px)); }
 .model-combo-option { width:100%; min-height:30px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border:0; border-radius:3px; background:transparent; color:#b8c2c3; text-align:left; cursor:pointer; font-family:var(--mono); font-size:10px; }
 .model-combo-option:hover, .model-combo-option.selected, .model-combo-option.active { background:#1b272b; color:#eff4f3; }
+.model-combo-empty { padding:8px; color:#879395; font-size:11px; }
 .model-option-id { min-width:0; overflow-wrap:anywhere; }
 .model-capabilities { display:inline-flex; flex:0 0 auto; align-items:center; gap:6px; }
 .model-capability { position:relative; width:15px; height:15px; display:inline-flex; align-items:center; justify-content:center; color:var(--text-3); }
@@ -653,6 +719,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
       <button class="tab-btn" data-tab="files" type="button"><span class="tab-icon">03</span><span class="tab-span">Files</span></button>
       <button class="tab-btn" data-tab="assistant" type="button"><span class="tab-icon">04</span><span class="tab-span">Assistant</span></button>
       <button class="tab-btn" data-tab="terminal" type="button"><span class="tab-icon">05</span><span class="tab-span">Terminal</span></button>
+      <button class="tab-btn" data-tab="agents" type="button"><span class="tab-icon">06</span><span class="tab-span">Agents</span></button>
     </nav>
     <div class="rail-spacer"></div>
     <div class="host-mini">
@@ -753,6 +820,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
             <button class="tab-btn" data-tab="files" type="button"><span class="tab-icon">03</span><span class="tab-span">Files</span></button>
             <button class="tab-btn" data-tab="assistant" type="button"><span class="tab-icon">04</span><span class="tab-span">Assistant</span></button>
             <button class="tab-btn" data-tab="terminal" type="button"><span class="tab-icon">05</span><span class="tab-span">Terminal</span></button>
+            <button class="tab-btn" data-tab="agents" type="button"><span class="tab-icon">06</span><span class="tab-span">Agents</span></button>
           </div>
           <div class="console-right" id="bot-select-wrapper"><select class="bot-select field" id="bot-select"><option value="panel">Management Panel</option><option value="hermes">Hermes Gateway</option><option value="status-bot">Status Bot</option></select></div>
         </div>
@@ -797,6 +865,64 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
                 <div class="assistant-messages" id="assistant-messages"></div><div class="assistant-activity" id="assistant-activity"></div>
                 <div class="assistant-composer"><div aria-label="Attachments" aria-live="polite" class="assistant-attachments" hidden id="assistant-attachments" role="list"></div><div class="assistant-input-wrap" id="assistant-input-wrap"><input accept="image/*,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.py,.js,.ts,.tsx,.jsx,.html,.css,.sh,.sql,.toml,.ini,.conf" aria-label="Attach images or text documents" class="assistant-file-input" hidden id="assistant-file-input" multiple type="file"><button aria-label="Attach images or text documents" class="btn assistant-attach" id="assistant-attach-btn" title="Attach images or text documents" type="button"><span data-lucide="paperclip"></span></button><div aria-autocomplete="list" aria-controls="assistant-file-suggestions" aria-expanded="false" aria-label="Message Hermes" class="assistant-input field" contenteditable="true" data-placeholder="Ask Hermes to inspect or manage the server…" dir="auto" id="assistant-input" role="textbox" spellcheck="true"></div><div aria-label="Server file suggestions" class="assistant-file-suggestions" hidden id="assistant-file-suggestions" role="listbox"></div><button aria-label="Send message" class="btn btn-start assistant-send" id="assistant-send" title="Send message" type="button"><span data-lucide="sendHorizontal"></span></button></div></div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <div hidden id="tab-agents">
+          <div class="console-toolbar">
+            <input class="field" id="agent-search" placeholder="Search agents and sessions…" type="search">
+            <button class="btn btn-primary" id="agent-create-btn" type="button"><span data-lucide="plus"></span><span>New agent</span></button>
+            <button class="btn" id="agent-test-btn" type="button">Test capabilities</button>
+            <div class="log-meta" id="agent-status">Agent platform</div>
+          </div>
+          <div class="console-body">
+            <div class="agent-workspace">
+              <aside class="agent-sidebar" id="agent-sidebar">
+                <div class="agent-panel-header">
+                  <div class="section-kicker agent-panel-title">Agents</div>
+                  <button aria-controls="agent-sidebar-content" aria-expanded="true" aria-label="Collapse agent sidebar" class="btn btn-compact agent-panel-toggle" id="agent-sidebar-toggle" title="Collapse agent sidebar" type="button"><span data-lucide="chevronLeft"></span></button>
+                </div>
+                <div class="agent-sidebar-content" id="agent-sidebar-content">
+                  <div class="agent-list" id="agent-list"></div>
+                </div>
+              </aside>
+              <main class="agent-main">
+                <div class="agent-header"><div class="agent-header-identity"><strong id="agent-name">Select an agent</strong><span class="log-meta" id="agent-model">—</span></div><button aria-label="Start a new chat" class="btn btn-compact" id="agent-new-chat" title="New chat" type="button"><span data-lucide="plus"></span><span>New chat</span></button></div>
+                <div class="agent-messages" id="agent-messages"></div>
+                <div class="assistant-composer">
+                  <div aria-label="Attachments" aria-live="polite" class="assistant-attachments" hidden id="agent-attachments" role="list"></div>
+                  <div class="assistant-input-wrap" id="agent-input-wrap">
+                    <input accept="image/*,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.py,.js,.ts,.tsx,.jsx,.html,.css,.sh,.sql,.toml,.ini,.conf" aria-label="Attach images or text documents" class="assistant-file-input" hidden id="agent-file-input" multiple type="file">
+                    <button aria-label="Attach images or text documents" class="btn assistant-attach" id="agent-attach-btn" title="Attach images or text documents" type="button"><span data-lucide="paperclip"></span></button>
+                    <div aria-label="Message this agent" aria-multiline="true" class="assistant-input field" contenteditable="true" data-placeholder="Message this agent…" dir="auto" id="agent-input" role="textbox" spellcheck="true"></div>
+                    <button aria-label="Send message" class="btn btn-start assistant-send" id="agent-send" title="Send message" type="button"><span data-lucide="sendHorizontal"></span></button>
+                  </div>
+                </div>
+              </main>
+              <aside class="agent-settings" id="agent-settings">
+                <div class="agent-panel-header">
+                  <div class="section-kicker agent-panel-title">Selected agent</div>
+                  <button aria-controls="agent-settings-content" aria-expanded="true" aria-label="Collapse agent settings" class="btn btn-compact agent-panel-toggle" id="agent-settings-toggle" title="Collapse agent settings" type="button"><span data-lucide="chevronRight"></span></button>
+                </div>
+                <div class="agent-settings-content" id="agent-settings-content">
+                  <label class="field-group"><span class="field-label">Name</span><input class="field" id="agent-edit-name"></label>
+                  <label class="field-group"><span class="field-label">System prompt</span><textarea class="field" id="agent-edit-prompt" rows="7"></textarea></label>
+                  <div class="field-group">
+                    <span class="field-label">Models</span>
+                    <div aria-label="Selected models" class="agent-model-capsules" id="agent-model-capsules"></div>
+                    <div class="agent-model-add">
+                      <div class="agent-model-combo" id="agent-model-combo">
+                        <input aria-autocomplete="list" aria-controls="agent-model-list" aria-expanded="false" aria-label="Add model ID" autocomplete="off" class="field" id="agent-model-input" placeholder="Model ID" role="combobox" spellcheck="false" type="text">
+                        <div aria-label="Downloaded models" class="model-combo-list" hidden id="agent-model-list" role="listbox"></div>
+                      </div>
+                      <button aria-label="Add model" class="btn btn-compact" id="agent-model-add" type="button"><span data-lucide="plus"></span></button>
+                    </div>
+                  </div>
+                  <button class="btn btn-start" id="agent-save" type="button">Save settings</button>
+                  <button class="btn btn-delete" id="agent-delete" type="button">Delete agent</button>
+                </div>
+              </aside>
             </div>
           </div>
         </div>
@@ -908,6 +1034,7 @@ const POLL_STATUS_MS = 3000;
 const POLL_LOGS_MS = 5000;
 const POLL_ASSISTANT_MS = 15000;
 const TAB_IDS = ['assistant', 'logs', 'env', 'files', 'terminal'];
+const ALL_TAB_IDS = [...TAB_IDS, 'agents'];
 const TERMINAL_PROMPT = /^[\w.-]+@[\w.-]+:[^\r\n]*[$#]\s*$/;
 const DEFAULT_CHAT_TITLE = 'New chat';
 const MOBILE_QUERY = window.matchMedia('(max-width: 760px)');
@@ -1026,6 +1153,20 @@ const state = {
     env: { data: {}, masked: true, notice: '' },
     files: { path: '', parent: null, query: '', searchTimer: null, searchRequestId: 0, pendingDelete: null, previews: [], activePreviewPath: '', previewRequestId: 0 },
     terminal: { instance: null, fitAddon: null, socket: null, connecting: false },
+    agents: {
+        selectedId: '',
+        sessionId: '',
+        newChat: false,
+        agents: [],
+        sessions: [],
+        models: [],
+        availableModels: [],
+        modelLoadError: '',
+        modelsLoading: false,
+        modelActive: -1,
+        modelParameters: {},
+        attachments: [],
+    },
     assistant: {
         messages: [],
         abort: null,
@@ -2318,8 +2459,8 @@ function switchTab(tab) {
     state.tab = tab;
     syncBotSelectOptions();
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
-    TAB_IDS.forEach(id => { $(`tab-${id}`).hidden = id !== tab; });
-    $('bot-select-wrapper').hidden = tab === 'files' || tab === 'assistant' || tab === 'terminal';
+    ALL_TAB_IDS.forEach(id => { $(`tab-${id}`).hidden = id !== tab; });
+    $('bot-select-wrapper').hidden = tab === 'files' || tab === 'assistant' || tab === 'terminal' || tab === 'agents';
     reloadActiveTab();
 }
 
@@ -2355,6 +2496,7 @@ function reloadActiveTab() {
     else if (state.tab === 'files') loadFiles();
     else if (state.tab === 'assistant') openAssistantTab();
     else if (state.tab === 'terminal') openTerminalTab();
+    else if (state.tab === 'agents') openAgentsTab();
 }
 
 function setTerminalStatus(stateName, label) {
@@ -3219,10 +3361,9 @@ function openAssistantImagePreview(url, trigger) {
     dialog.showModal();
 }
 
-function renderPendingAttachments() {
-    const tray = $('assistant-attachments');
-    tray.hidden = assistant.attachments.length === 0;
-    tray.replaceChildren(...assistant.attachments.map((attachment, index) => {
+function renderAttachmentTray(tray, attachments, removeAttachment) {
+    tray.hidden = attachments.length === 0;
+    tray.replaceChildren(...attachments.map((attachment, index) => {
         const preview = attachment.data
             ? h('button', {
                 class: 'assistant-attachment-preview',
@@ -3241,9 +3382,17 @@ function renderPendingAttachments() {
                 title: `Remove ${attachment.name}`,
                 'aria-label': `Remove ${attachment.name}`,
                 html: ICONS.x,
-                onclick: () => removeAssistantAttachment(index),
+                onclick: () => removeAttachment(index),
             }));
     }));
+}
+
+function renderPendingAttachments() {
+    renderAttachmentTray($('assistant-attachments'), assistant.attachments, removeAssistantAttachment);
+}
+
+function renderAgentAttachments() {
+    renderAttachmentTray($('agent-attachments'), state.agents.attachments, removeAgentAttachment);
 }
 
 function removeAssistantAttachment(index) {
@@ -3377,48 +3526,92 @@ function assistantFileExtension(file) {
     return [...ASSISTANT_IMAGE_TYPES.entries()].find(([, mimeType]) => mimeType === file.type)?.[0] || extension;
 }
 
-async function addAssistantFiles(files) {
-    if (!files.length) return;
-    if (assistant.attachments.length + files.length > 4) {
-        showToast('Attach up to four files per message.', 'error');
-        return;
+async function prepareAssistantFiles(files, existingAttachments) {
+    if (!files.length) return [];
+    if (existingAttachments.length + files.length > 4) {
+        throw new Error('Attach up to four files per message.');
     }
 
-    try {
-        const selected = [];
-        for (const [index, file] of files.entries()) {
-            const extension = assistantFileExtension(file);
-            const mimeType = ASSISTANT_IMAGE_TYPES.get(extension);
-            const name = file.name || `pasted-image-${Date.now()}-${index + 1}.${extension || 'png'}`;
-            if (file.type.startsWith('image/') || mimeType) {
-                if (!mimeType) throw new Error(`${file.name} is not a supported image. Use PNG, JPEG, GIF, or WebP.`);
-                if (file.size > ASSISTANT_MAX_IMAGE_BYTES) throw new Error(`${file.name} exceeds the 4 MB image limit.`);
-                selected.push({ name, size: file.size, data: await readAssistantImage(file, mimeType) });
-            } else {
-                if (!ASSISTANT_DOCUMENT_EXTENSIONS.has(extension)) {
-                    throw new Error(`${file.name} is not a supported text document.`);
-                }
-                if (file.size > ASSISTANT_MAX_DOCUMENT_BYTES) throw new Error(`${file.name} exceeds the 64 KB document limit.`);
-                selected.push({ name, text: await file.text() });
+    const selected = [];
+    for (const [index, file] of files.entries()) {
+        const extension = assistantFileExtension(file);
+        const mimeType = ASSISTANT_IMAGE_TYPES.get(extension);
+        const name = file.name || `pasted-image-${Date.now()}-${index + 1}.${extension || 'png'}`;
+        if (file.type.startsWith('image/') || mimeType) {
+            if (!mimeType) throw new Error(`${file.name} is not a supported image. Use PNG, JPEG, GIF, or WebP.`);
+            if (file.size > ASSISTANT_MAX_IMAGE_BYTES) throw new Error(`${file.name} exceeds the 4 MB image limit.`);
+            selected.push({ name, size: file.size, data: await readAssistantImage(file, mimeType) });
+        } else {
+            if (!ASSISTANT_DOCUMENT_EXTENSIONS.has(extension)) {
+                throw new Error(`${file.name} is not a supported text document.`);
             }
+            if (file.size > ASSISTANT_MAX_DOCUMENT_BYTES) throw new Error(`${file.name} exceeds the 64 KB document limit.`);
+            selected.push({ name, text: await file.text() });
         }
-        const textLength = assistant.attachments
-            .filter(attachment => typeof attachment.text === 'string')
-            .reduce((length, attachment) => length + attachment.text.length, 0)
-            + selected.filter(attachment => typeof attachment.text === 'string')
-                .reduce((length, attachment) => length + attachment.text.length, 0);
-        if (textLength > 20000) throw new Error('Attached text documents must total 20,000 characters or less.');
-        const imageSize = assistant.attachments
-            .filter(attachment => attachment.data)
-            .reduce((size, attachment) => size + attachment.size, 0)
-            + selected.filter(attachment => attachment.data)
-                .reduce((size, attachment) => size + attachment.size, 0);
-        if (imageSize > 8 * 1024 * 1024) throw new Error('Attached images must total 8 MB or less.');
+    }
+    const textLength = existingAttachments
+        .filter(attachment => typeof attachment.text === 'string')
+        .reduce((length, attachment) => length + attachment.text.length, 0)
+        + selected.filter(attachment => typeof attachment.text === 'string')
+            .reduce((length, attachment) => length + attachment.text.length, 0);
+    if (textLength > 20000) throw new Error('Attached text documents must total 20,000 characters or less.');
+    const imageSize = existingAttachments
+        .filter(attachment => attachment.data)
+        .reduce((size, attachment) => size + attachment.size, 0)
+        + selected.filter(attachment => attachment.data)
+            .reduce((size, attachment) => size + attachment.size, 0);
+    if (imageSize > 8 * 1024 * 1024) throw new Error('Attached images must total 8 MB or less.');
+    return selected;
+}
+
+async function addAssistantFiles(files) {
+    try {
+        const selected = await prepareAssistantFiles(files, assistant.attachments);
         assistant.attachments.push(...selected);
         renderPendingAttachments();
     } catch (error) {
         showToast(error.message, 'error');
     }
+}
+
+async function addAgentFiles(files) {
+    try {
+        const selected = await prepareAssistantFiles(files, state.agents.attachments);
+        state.agents.attachments.push(...selected);
+        renderAgentAttachments();
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
+async function onAgentFilesSelected(event) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    await addAgentFiles(files);
+}
+
+function onAgentPaste(event) {
+    const items = Array.from(event.clipboardData?.items || []);
+    const files = items
+        .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+        .map(item => item.getAsFile())
+        .filter(Boolean);
+    if (!files.length) {
+        pastePlainText(event, $('agent-input'));
+        return;
+    }
+    event.preventDefault();
+    void addAgentFiles(files);
+}
+
+function removeAgentAttachment(index) {
+    state.agents.attachments.splice(index, 1);
+    renderAgentAttachments();
+}
+
+function clearAgentAttachments() {
+    state.agents.attachments = [];
+    renderAgentAttachments();
 }
 
 async function onAssistantFilesSelected(event) {
@@ -3442,11 +3635,15 @@ function onAssistantPaste(event) {
 }
 
 function pasteAssistantPlainText(event) {
+    pastePlainText(event, $('assistant-input'));
+}
+
+function pastePlainText(event, editor) {
     const text = event.clipboardData?.getData('text/plain');
     if (typeof text !== 'string') return;
     event.preventDefault();
     const selection = window.getSelection();
-    if (!selection?.rangeCount || !$('assistant-input').contains(selection.anchorNode)) return;
+    if (!selection?.rangeCount || !editor.contains(selection.anchorNode)) return;
     const range = selection.getRangeAt(0);
     range.deleteContents();
     const textNode = document.createTextNode(text);
@@ -3455,7 +3652,7 @@ function pasteAssistantPlainText(event) {
     range.collapse(true);
     selection.removeAllRanges();
     selection.addRange(range);
-    $('assistant-input').dispatchEvent(new Event('input', { bubbles: true }));
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 function buildAssistantContent(text) {
@@ -4387,9 +4584,7 @@ function onAssistantInput() {
 }
 
 function resizeAssistantInput() {
-    const input = $('assistant-input');
-    input.style.height = '34px';
-    input.style.height = `${Math.max(34, Math.min(input.scrollHeight, 174))}px`;
+    resizeComposerInput($('assistant-input'));
 }
 
 function onInputKeydown(event) {
@@ -4455,6 +4650,528 @@ async function redeployServer(button) {
             showToast(`Redeploy failed: ${error.message}`, 'error');
         }
     });
+}
+
+/* 7b. Personal agents ------------------------------------------------------- */
+async function openAgentsTab() {
+    try {
+        const modelRequest = loadAgentModels();
+        const [registry, platformStatus] = await Promise.all([
+            apiJson('/api/agents/registry', {}, 'Could not load agents'),
+            apiJson('/api/agents/status', {}, 'Could not load agent platform status'),
+        ]);
+        state.agents.agents = registry.agents || [];
+        renderAgentList();
+        const persistent = platformStatus.persistent_storage?.available ? 'Persistent storage available' : 'Persistent storage unavailable';
+        $('agent-status').textContent = `${persistent} · Ollama ${platformStatus.ollama?.healthy ? 'healthy' : 'degraded'}`;
+        await modelRequest;
+        if (!state.agents.selectedId && state.agents.agents.length) {
+            selectAgent(state.agents.agents[0].id);
+        }
+    } catch (error) {
+        $('agent-status').textContent = error.message;
+        showToast(error.message, 'error');
+    }
+}
+
+async function loadAgentModels() {
+    state.agents.modelsLoading = true;
+    state.agents.modelLoadError = '';
+    if ($('agent-model-list').classList.contains('open')) renderAgentModelSuggestions();
+    try {
+        const data = await apiJson('/api/agents/models', undefined, 'Could not load downloaded models');
+        if (!Array.isArray(data.models) || data.models.some(model => typeof model !== 'string')) {
+            throw new Error('The downloaded model list is invalid.');
+        }
+        state.agents.availableModels = data.models;
+    } catch (error) {
+        state.agents.availableModels = [];
+        state.agents.modelLoadError = error.message;
+    } finally {
+        state.agents.modelsLoading = false;
+        if ($('agent-model-list').classList.contains('open')) renderAgentModelSuggestions();
+    }
+}
+
+function renderAgentList() {
+    const query = ($('agent-search')?.value || '').toLowerCase().trim();
+    const list = $('agent-list');
+    const visibleAgents = state.agents.agents.filter(agent => {
+        const sessions = agent.id === state.agents.selectedId ? state.agents.sessions : [];
+        return !query
+            || `${agent.name} ${agent.description}`.toLowerCase().includes(query)
+            || sessions.some(session => session.name.toLowerCase().includes(query));
+    });
+    list.replaceChildren(...visibleAgents.flatMap(agent => {
+        const card = h('div', { class: 'agent-tree-item' });
+            const button = h('button', {
+                type: 'button',
+                class: `agent-card${agent.id === state.agents.selectedId ? ' active' : ''}`,
+                onclick: () => selectAgent(agent.id),
+            });
+            button.append(h('strong', { text: agent.name }));
+            button.append(h('small', { text: `${agent.provider} · ${agent.model}` }));
+        card.append(button);
+        if (agent.id === state.agents.selectedId) {
+            const sessions = state.agents.sessions.filter(session =>
+                !query || session.name.toLowerCase().includes(query)
+                || agent.name.toLowerCase().includes(query));
+            const sessionList = h('div', { class: 'agent-session-list' });
+            sessions.forEach(session => {
+                sessionList.append(h('button', {
+                    type: 'button',
+                    class: `agent-session-button${session.id === state.agents.sessionId ? ' active' : ''}`,
+                    text: session.name,
+                    title: session.name,
+                    onclick: () => openAgentSession(session.id),
+                }));
+            });
+            if (state.agents.newChat) {
+                sessionList.append(h('div', { class: 'log-meta agent-new-chat-label', text: 'New chat · first message creates session' }));
+            }
+            card.append(sessionList);
+        }
+        return card;
+    }));
+}
+
+async function selectAgent(agentId) {
+    state.agents.selectedId = agentId;
+    state.agents.sessionId = '';
+    state.agents.newChat = false;
+    state.agents.sessions = [];
+    clearAgentAttachments();
+    renderAgentList();
+    try {
+        const [agentData, sessionsData] = await Promise.all([
+            apiJson(`/api/agents/registry/${encodeURIComponent(agentId)}`, {}, 'Could not load agent'),
+            apiJson(`/api/agents/${encodeURIComponent(agentId)}/sessions`, {}, 'Could not load sessions'),
+        ]);
+        const agent = agentData.agent;
+        state.agents.sessions = sessionsData.sessions || [];
+        $('agent-name').textContent = agent.name;
+        $('agent-model').textContent = `${agent.provider} / ${agent.model}`;
+        $('agent-edit-name').value = agent.name;
+        $('agent-edit-prompt').value = agent.system_prompt || '';
+        try {
+            state.agents.modelParameters = JSON.parse(agent.model_parameters || '{}');
+        } catch (error) {
+            state.agents.modelParameters = {};
+            $('agent-status').textContent = `Could not read model settings: ${error.message}`;
+        }
+        const selectedModels = state.agents.modelParameters.selected_models;
+        state.agents.models = Array.isArray(selectedModels) && selectedModels.length
+            ? [...new Set(selectedModels.filter(model => typeof model === 'string' && model.trim()).map(model => model.trim()))]
+            : [agent.model || 'qwen3.5:2b'];
+        renderAgentModelCapsules();
+        $('agent-messages').replaceChildren();
+        if (state.agents.sessions.length) {
+            await openAgentSession(state.agents.sessions[0].id);
+        } else {
+            state.agents.newChat = true;
+            renderAgentList();
+        }
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
+function renderAgentMessage(message) {
+    const role = message.role === 'assistant' ? 'assistant' : 'user';
+    const element = h('div', { class: `agent-message ${role}` });
+    const metadata = typeof message.metadata === 'string'
+        ? JSON.parse(message.metadata || '{}')
+        : (message.metadata || {});
+    const attachments = Array.isArray(metadata.attachments) ? metadata.attachments : [];
+    if (attachments.length) {
+        const attachmentList = h('div', { class: 'agent-message-attachments' });
+        for (const attachment of attachments) {
+            if (attachment.type === 'image' && typeof attachment.data === 'string') {
+                attachmentList.append(h('button', {
+                    class: 'agent-message-attachment-image',
+                    type: 'button',
+                    title: `Preview ${attachment.name}`,
+                    'aria-label': `Preview ${attachment.name}`,
+                    onclick: event => openAssistantImagePreview(attachment.data, event.currentTarget),
+                }, h('img', { src: attachment.data, alt: attachment.name, loading: 'lazy' })));
+            } else {
+                attachmentList.append(h('span', { class: 'agent-message-attachment-file' },
+                    h('span', { 'aria-hidden': 'true', text: 'FILE' }),
+                    h('span', { text: attachment.name, title: attachment.name })));
+            }
+        }
+        element.append(attachmentList);
+    }
+    if (message.content) element.append(h('div', { class: 'assistant-message-text', text: message.content }));
+    return element;
+}
+
+async function openAgentSession(sessionId) {
+    state.agents.sessionId = sessionId;
+    state.agents.newChat = false;
+    clearAgentAttachments();
+    renderAgentList();
+    try {
+        const data = await apiJson(`/api/agents/sessions/${encodeURIComponent(sessionId)}/messages`, {}, 'Could not load messages');
+        if (state.agents.sessionId !== sessionId) return;
+        const box = $('agent-messages');
+        box.replaceChildren(...(data.messages || []).map(renderAgentMessage));
+        box.scrollTop = box.scrollHeight;
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
+async function createAgent() {
+    const name = window.prompt('Agent name');
+    if (!name?.trim()) return;
+    try {
+        await apiJson('/api/agents/registry', jsonOptions('POST', {
+            name: name.trim(),
+            system_prompt: 'You are a configurable personal AI agent.',
+            capabilities: ['reasoning', 'memory'],
+        }), 'Could not create agent');
+        await openAgentsTab();
+        showToast('Agent created.');
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
+async function saveAgentSettings() {
+    if (!state.agents.selectedId) return;
+    try {
+        await apiJson(`/api/agents/registry/${encodeURIComponent(state.agents.selectedId)}`, jsonOptions('PUT', {
+            name: $('agent-edit-name').value.trim(),
+            system_prompt: $('agent-edit-prompt').value,
+            model: state.agents.models[0] || 'qwen3.5:2b',
+            model_parameters: {
+                ...state.agents.modelParameters,
+                selected_models: state.agents.models,
+            },
+        }), 'Could not save agent');
+        await selectAgent(state.agents.selectedId);
+        showToast('Agent settings saved.');
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
+async function deleteAgent() {
+    if (!state.agents.selectedId) return;
+    if (!confirm('Permanently delete this agent and all of its sessions?')) return;
+    try {
+        await apiJson(`/api/agents/registry/${encodeURIComponent(state.agents.selectedId)}`, { method: 'DELETE' }, 'Could not delete agent');
+        state.agents.selectedId = '';
+        await openAgentsTab();
+        showToast('Agent deleted.');
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
+function startNewAgentChat() {
+    if (!state.agents.selectedId) {
+        showToast('Select an agent first.', 'error');
+        return;
+    }
+    state.agents.sessionId = '';
+    state.agents.newChat = true;
+    $('agent-messages').replaceChildren();
+    clearAgentAttachments();
+    $('agent-input').focus();
+    renderAgentList();
+}
+
+async function createAgentSession() {
+    if (!state.agents.selectedId) {
+        showToast('Select an agent first.', 'error');
+        return false;
+    }
+    try {
+        const data = await apiJson(
+            `/api/agents/${encodeURIComponent(state.agents.selectedId)}/sessions`,
+            jsonOptions('POST', { name: 'New conversation' }),
+            'Could not create session',
+        );
+        state.agents.sessionId = data.session.id;
+        state.agents.newChat = false;
+        state.agents.sessions.unshift(data.session);
+        renderAgentList();
+        return true;
+    } catch (error) {
+        showToast(error.message, 'error');
+        return false;
+    }
+}
+
+function serializeAgentInput() {
+    return $('agent-input').innerText.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+}
+
+function resizeComposerInput(input) {
+    input.style.height = '34px';
+    input.style.height = `${Math.max(34, Math.min(input.scrollHeight, 174))}px`;
+}
+
+function resizeAgentInput() {
+    resizeComposerInput($('agent-input'));
+}
+
+function onAgentInputKeydown(event) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        sendAgentMessage();
+    }
+}
+
+function setAgentComposerBusy(busy) {
+    $('agent-input').setAttribute('contenteditable', String(!busy));
+    $('agent-file-input').disabled = busy;
+    $('agent-attach-btn').disabled = busy;
+    $('agent-send').disabled = busy;
+}
+
+async function sendAgentMessage() {
+    if ($('agent-send').disabled) return;
+    const input = $('agent-input');
+    const content = serializeAgentInput().trim();
+    const attachments = state.agents.attachments.map(({ name, data, text }) =>
+        ({ name, ...(typeof data === 'string' ? { data } : { text }) }));
+    const documentLength = attachments
+        .filter(attachment => typeof attachment.text === 'string')
+        .reduce((length, attachment) => length + attachment.text.length, 0);
+    if (!content && !attachments.length) return;
+    if (content.length + documentLength > 20000) {
+        showToast('Message text and attached documents must total 20,000 characters or less.', 'error');
+        return;
+    }
+    if (!state.agents.sessionId) {
+        if (!await createAgentSession()) return;
+    }
+    if (!state.agents.sessionId) return;
+    const metadata = {
+        attachments: attachments.map(attachment => attachment.data
+            ? { name: attachment.name, type: 'image', data: attachment.data }
+            : { name: attachment.name, type: 'text' }),
+    };
+    const box = $('agent-messages');
+    box.append(renderAgentMessage({ role: 'user', content, metadata }));
+    input.replaceChildren();
+    clearAgentAttachments();
+    resizeAgentInput();
+    box.scrollTop = box.scrollHeight;
+    setAgentComposerBusy(true);
+    try {
+        const data = await apiJson(
+            `/api/agents/sessions/${encodeURIComponent(state.agents.sessionId)}/messages`,
+            jsonOptions('POST', { content, attachments }),
+            'Could not send message',
+        );
+        box.append(renderAgentMessage({ role: 'assistant', content: data.answer }));
+        box.scrollTop = box.scrollHeight;
+    } catch (error) {
+        showToast(error.message, 'error');
+    } finally {
+        setAgentComposerBusy(false);
+    }
+}
+
+function renderAgentModelCapsules() {
+    const container = $('agent-model-capsules');
+    container.replaceChildren(...state.agents.models.map(model => {
+        const capsule = h('span', { class: 'agent-model-capsule' });
+        capsule.append(h('span', { class: 'agent-model-capsule-label', text: model, title: model }));
+        capsule.append(h('button', {
+            type: 'button',
+            class: 'agent-model-remove',
+            text: '×',
+            title: `Remove ${model}`,
+            'aria-label': `Remove model ${model}`,
+            onclick: () => removeAgentModel(model),
+        }));
+        return capsule;
+    }));
+}
+
+function positionAgentModelList() {
+    const list = $('agent-model-list');
+    const anchorRect = $('agent-model-input').getBoundingClientRect();
+    const gap = 4;
+    const viewportPadding = 8;
+    const availableBelow = Math.max(0, window.innerHeight - anchorRect.bottom - gap - viewportPadding);
+    const availableAbove = Math.max(0, anchorRect.top - gap - viewportPadding);
+    const desiredHeight = Math.min(list.scrollHeight, 220);
+    const opensAbove = availableBelow < desiredHeight && availableAbove > availableBelow;
+    const availableSpace = opensAbove ? availableAbove : availableBelow;
+    const listHeight = Math.min(desiredHeight, availableSpace);
+    list.style.maxHeight = `${Math.max(0, Math.min(220, availableSpace))}px`;
+    list.style.width = `${Math.max(0, Math.min(anchorRect.width, window.innerWidth - 2 * viewportPadding))}px`;
+    list.style.left = `${Math.max(viewportPadding, Math.min(anchorRect.left, window.innerWidth - list.getBoundingClientRect().width - viewportPadding))}px`;
+    list.style.top = `${opensAbove ? anchorRect.top - listHeight - gap : anchorRect.bottom + gap}px`;
+}
+
+function renderAgentModelSuggestions() {
+    const input = $('agent-model-input');
+    const list = $('agent-model-list');
+    const query = input.value.trim().toLowerCase();
+    const matches = state.agents.availableModels.filter(model =>
+        !state.agents.models.includes(model) && model.toLowerCase().includes(query));
+    const messageOption = text => h('div', {
+        class: 'model-combo-empty',
+        role: 'option',
+        'aria-disabled': 'true',
+        'aria-selected': 'false',
+        text,
+    });
+
+    if (state.agents.modelsLoading) {
+        list.replaceChildren(messageOption('Loading downloaded models…'));
+        return;
+    }
+    if (state.agents.modelLoadError) {
+        list.replaceChildren(messageOption(`Could not load downloaded models: ${state.agents.modelLoadError}`));
+        return;
+    }
+    if (!matches.length) {
+        list.replaceChildren(messageOption('No matching downloaded models. You can still add a model ID.'));
+        return;
+    }
+    list.replaceChildren(...matches.map((model, index) => h('div', {
+        id: `agent-model-option-${index}`,
+        class: `model-combo-option${index === state.agents.modelActive ? ' active' : ''}`,
+        role: 'option',
+        'aria-selected': String(index === state.agents.modelActive),
+        'data-model-id': model,
+        text: model,
+        onmousedown: event => event.preventDefault(),
+        onclick: () => chooseAgentModel(model),
+    })));
+}
+
+function openAgentModelList() {
+    const list = $('agent-model-list');
+    const combo = $('agent-model-combo');
+    if (list.classList.contains('open')) return;
+    renderAgentModelSuggestions();
+    document.body.append(list);
+    list.hidden = false;
+    list.classList.add('open');
+    combo.classList.add('open');
+    $('agent-model-input').setAttribute('aria-expanded', 'true');
+    positionAgentModelList();
+}
+
+function closeAgentModelList() {
+    const list = $('agent-model-list');
+    list.classList.remove('open');
+    list.hidden = true;
+    $('agent-model-combo').classList.remove('open');
+    $('agent-model-combo').append(list);
+    list.style.removeProperty('max-height');
+    list.style.removeProperty('width');
+    list.style.removeProperty('left');
+    list.style.removeProperty('top');
+    $('agent-model-input').setAttribute('aria-expanded', 'false');
+    $('agent-model-input').removeAttribute('aria-activedescendant');
+    state.agents.modelActive = -1;
+}
+
+function chooseAgentModel(model) {
+    $('agent-model-input').value = model;
+    closeAgentModelList();
+}
+
+function moveAgentModelHighlight(step) {
+    const options = $('agent-model-list').querySelectorAll('[role="option"]');
+    if (!options.length) return;
+    state.agents.modelActive = state.agents.modelActive < 0
+        ? (step > 0 ? 0 : options.length - 1)
+        : (state.agents.modelActive + step + options.length) % options.length;
+    options.forEach((option, index) => {
+        const active = index === state.agents.modelActive;
+        option.classList.toggle('active', active);
+        option.setAttribute('aria-selected', String(active));
+    });
+    const activeOption = options[state.agents.modelActive];
+    $('agent-model-input').setAttribute('aria-activedescendant', activeOption.id);
+    activeOption.scrollIntoView({ block: 'nearest' });
+}
+
+function onAgentModelKeydown(event) {
+    const list = $('agent-model-list');
+    const isOpen = list.classList.contains('open');
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!isOpen) openAgentModelList();
+        moveAgentModelHighlight(event.key === 'ArrowDown' ? 1 : -1);
+    } else if (event.key === 'Enter' && isOpen && state.agents.modelActive >= 0) {
+        event.preventDefault();
+        chooseAgentModel(list.querySelectorAll('[role="option"]')[state.agents.modelActive].dataset.modelId);
+    } else if (event.key === 'Enter') {
+        event.preventDefault();
+        addAgentModel();
+    } else if (event.key === 'Tab' && isOpen) {
+        if (state.agents.modelActive >= 0) {
+            chooseAgentModel(list.querySelectorAll('[role="option"]')[state.agents.modelActive].dataset.modelId);
+        } else {
+            closeAgentModelList();
+        }
+    } else if (event.key === 'Escape' && isOpen) {
+        event.preventDefault();
+        closeAgentModelList();
+    }
+}
+
+function addAgentModel() {
+    const input = $('agent-model-input');
+    const model = input.value.trim();
+    if (!model) return;
+    closeAgentModelList();
+    if (!state.agents.models.includes(model)) {
+        state.agents.models.push(model);
+        renderAgentModelCapsules();
+    }
+    input.value = '';
+    input.focus();
+}
+
+function removeAgentModel(model) {
+    if (state.agents.models.length < 2) {
+        showToast('Keep at least one model selected.', 'error');
+        return;
+    }
+    state.agents.models = state.agents.models.filter(item => item !== model);
+    renderAgentModelCapsules();
+}
+
+function toggleAgentPanel(panelName) {
+    const workspace = document.querySelector('.agent-workspace');
+    const isSidebar = panelName === 'sidebar';
+    const panel = $(isSidebar ? 'agent-sidebar' : 'agent-settings');
+    const button = $(isSidebar ? 'agent-sidebar-toggle' : 'agent-settings-toggle');
+    const collapsed = !panel.classList.contains('is-collapsed');
+    panel.classList.toggle('is-collapsed', collapsed);
+    workspace.classList.toggle(isSidebar ? 'sidebar-collapsed' : 'settings-collapsed', collapsed);
+    button.setAttribute('aria-expanded', String(!collapsed));
+    const label = `${collapsed ? 'Expand' : 'Collapse'} agent ${isSidebar ? 'sidebar' : 'settings'}`;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.innerHTML = collapsed
+        ? (isSidebar ? ICONS.chevronRight : ICONS.chevronLeft)
+        : (isSidebar ? ICONS.chevronLeft : ICONS.chevronRight);
+}
+
+async function testAgentCapabilities() {
+    try {
+        const data = await apiJson('/api/agents/capabilities/test', jsonOptions('POST', {
+            capabilities: ['reasoning', 'memory', 'scheduling', 'vision'],
+        }), 'Could not test capabilities');
+        const detail = Object.entries(data.results || {}).map(([name, result]) => `${name}: ${result.status}`).join('\n');
+        $('agent-status').textContent = detail;
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
 }
 
 /* 8. Init ------------------------------------------------------------------- */
@@ -4611,6 +5328,30 @@ function bindEvents() {
         sendTerminalMessage({ type: 'input', data: '\x03' });
         state.terminal.instance?.focus();
     });
+    $('agent-create-btn').addEventListener('click', createAgent);
+    $('agent-test-btn').addEventListener('click', testAgentCapabilities);
+    $('agent-search').addEventListener('input', renderAgentList);
+    $('agent-save').addEventListener('click', saveAgentSettings);
+    $('agent-delete').addEventListener('click', deleteAgent);
+    $('agent-new-chat').addEventListener('click', startNewAgentChat);
+    $('agent-sidebar-toggle').addEventListener('click', () => toggleAgentPanel('sidebar'));
+    $('agent-settings-toggle').addEventListener('click', () => toggleAgentPanel('settings'));
+    $('agent-model-add').addEventListener('click', addAgentModel);
+    $('agent-model-input').addEventListener('focus', openAgentModelList);
+    $('agent-model-input').addEventListener('input', () => {
+        state.agents.modelActive = -1;
+        $('agent-model-input').removeAttribute('aria-activedescendant');
+        if (!$('agent-model-list').classList.contains('open')) openAgentModelList();
+        else renderAgentModelSuggestions();
+    });
+    $('agent-model-input').addEventListener('keydown', onAgentModelKeydown);
+    $('agent-send').addEventListener('click', sendAgentMessage);
+    $('agent-attach-btn').addEventListener('click', () => $('agent-file-input').click());
+    $('agent-file-input').addEventListener('change', onAgentFilesSelected);
+    const agentInput = $('agent-input');
+    agentInput.addEventListener('input', resizeAgentInput);
+    agentInput.addEventListener('keydown', onAgentInputKeydown);
+    agentInput.addEventListener('paste', onAgentPaste);
 
     // Assistant: sidebar
     $('sidebar-toggle-btn').addEventListener('click', toggleSidebar);
@@ -4655,6 +5396,13 @@ function bindEvents() {
     window.addEventListener('scroll', repositionModelList, true);
     document.addEventListener('mousedown', event => {
         if (!$('assistant-model-combo').contains(event.target) && !modelList.contains(event.target)) closeModelList();
+    });
+    const agentModelList = $('agent-model-list');
+    const repositionAgentModelList = () => { if (!agentModelList.hidden) positionAgentModelList(); };
+    window.addEventListener('resize', repositionAgentModelList);
+    window.addEventListener('scroll', repositionAgentModelList, true);
+    document.addEventListener('mousedown', event => {
+        if (!$('agent-model-combo').contains(event.target) && !agentModelList.contains(event.target)) closeAgentModelList();
     });
 
     // Assistant: chat

@@ -29,6 +29,12 @@ jobs:
             /home/runner/bot-server/.bot_credentials_key
             /home/runner/bot-server/bots
             /home/runner/bot-server/state.json
+            /home/runner/bot-server/agent-platform.db
+            /home/runner/bot-server/agent-platform.db-wal
+            /home/runner/bot-server/agent-platform.db-shm
+            /home/runner/bot-server/agent-platform.db
+            /home/runner/bot-server/agent-platform.db-wal
+            /home/runner/bot-server/agent-platform.db-shm
           key: bot-fleet-${{ github.run_id }}
           restore-keys: |
             bot-fleet-
@@ -48,6 +54,14 @@ jobs:
           key: 9router-state-${{ github.run_id }}
           restore-keys: |
             9router-state-
+
+      - name: Restore Ollama Model Cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/bot-server/ollama-models
+          key: ollama-models-${{ github.run_id }}
+          restore-keys: |
+            ollama-models-
 
       - name: Setup Environment
         env:
@@ -122,6 +136,13 @@ jobs:
         with:
           path: /home/runner/.9router
           key: 9router-state-${{ github.run_id }}
+
+      - name: Save Ollama Model Cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/bot-server/ollama-models
+          key: ollama-models-${{ github.run_id }}
 
       - name: Upload Logs
         if: always()

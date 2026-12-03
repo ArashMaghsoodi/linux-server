@@ -82,6 +82,16 @@ python3 "$SCRIPT_DIR/setup_optional_packages.py" "$SETUP_WARNINGS_FILE" \
     unzip
 
 echo
+echo "==> Installing Ollama"
+if ! command -v ollama >/dev/null 2>&1; then
+    curl -fsSL https://ollama.com/install.sh | sh
+fi
+if ! command -v ollama >/dev/null 2>&1; then
+    echo "ERROR: Ollama installation did not provide the ollama command."
+    exit 1
+fi
+
+echo
 echo "==> Installing cloudflared"
 curl -fsSL --output /tmp/cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
 sudo dpkg -i /tmp/cloudflared.deb || sudo apt-get install -f -y

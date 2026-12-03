@@ -7,3 +7,7 @@
 __pycache__/
 .github/skills/
 linux-server.zip
+/persistent-storage/
+agent-platform.db
+agent-platform.db-wal
+agent-platform.db-shm

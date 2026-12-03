@@ -129,6 +129,25 @@ echo "======================================"
 
 start_registry_bots
 
+# Initialize Ollama and verify required models before starting the agent platform.
+echo
+echo "==> Starting Ollama and verifying agent models"
+if [ -x "$SCRIPT_DIR/setup-ollama.sh" ]; then
+    "$SCRIPT_DIR/setup-ollama.sh"
+else
+    echo "ERROR: Ollama setup script is missing or not executable."
+    exit 1
+fi
+if [ -f /tmp/ollama-models.env ]; then
+    set -a
+    source /tmp/ollama-models.env
+    set +a
+fi
+export OLLAMA_HOST="${OLLAMA_HOST:-127.0.0.1:11434}"
+export OLLAMA_MAX_LOADED_MODELS="${OLLAMA_MAX_LOADED_MODELS:-2}"
+export OLLAMA_NUM_PARALLEL="${OLLAMA_NUM_PARALLEL:-1}"
+export OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE:--1}"
+
 # Hermes Agent API and gateway
 echo
 echo "==> Starting Hermes Agent"
@@ -296,6 +315,16 @@ export GITHUB_REF_NAME="${GITHUB_REF_NAME:-main}"
 export BOT_REGISTRY_PATH
 export BOT_CREDENTIALS_KEY_PATH
 export BOT_CREDENTIALS_KEY="$(tr -d '\n' < "$BOT_CREDENTIALS_KEY_PATH")"
+export PERSISTENT_STORAGE_ROOT="${PERSISTENT_STORAGE_ROOT:-/persistent-storage}"
+export AGENT_PLATFORM_DB="${AGENT_PLATFORM_DB:-$PERSISTENT_STORAGE_ROOT/linux-server/agent-platform.db}"
+export AGENT_INFERENCE_CONCURRENCY="${AGENT_INFERENCE_CONCURRENCY:-1}"
+if [ -f /tmp/ollama-models.env ]; then
+    set -a
+    source /tmp/ollama-models.env
+    set +a
+else
+    export OLLAMA_MODELS="${OLLAMA_MODELS:-$PERSISTENT_STORAGE_ROOT/ollama-models}"
+fi
 
 nohup python -u app.py > /tmp/panel.log 2>&1 &
 PANEL_PID=$!
