@@ -288,6 +288,33 @@ class BotRegistryApiTests(unittest.TestCase):
         )
         self.assertTrue(all(entry["size_bytes"] >= 0 for entry in response.json["entries"]))
 
+    def test_assistant_file_search_prioritizes_bot_server_before_large_cache(self):
+        home = self.root / "home"
+        workspace = home / "bot-server"
+        temporary = self.root / "tmp"
+        workspace.mkdir(parents=True)
+        temporary.mkdir()
+        bot_file = workspace / "bot.py"
+        bot_file.write_text("print('hello')", encoding="utf-8")
+        original_base_dir = panel_app.BASE_DIR
+        panel_app.BASE_DIR = str(workspace)
+        self.addCleanup(setattr, panel_app, "BASE_DIR", original_base_dir)
+
+        def walk_with_large_cache(root, followlinks=False):
+            if root == str(workspace):
+                yield root, [], [bot_file.name]
+            elif root == str(home):
+                yield root, [], ["cache-entry.bin"] * 20001
+            else:
+                yield root, [], []
+
+        with patch.object(panel_app, "_file_explorer_roots", return_value=[str(home), str(temporary)]):
+            with patch.object(panel_app.os, "walk", side_effect=walk_with_large_cache):
+                response = self.client.get("/api/assistant/files/search", query_string={"q": "bot"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([entry["path"] for entry in response.json["entries"]], [str(bot_file)])
+
     def test_assistant_file_content_returns_text_and_image_attachments(self):
         root = self.root / "home"
         root.mkdir()

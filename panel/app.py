@@ -2178,8 +2178,17 @@ def search_assistant_files():
     visited_limit = 20000
     visited = 0
     folded_query = query.casefold()
+    explorer_roots = [os.path.realpath(root) for root in _file_explorer_roots()]
+    workspace_root = _resolve_file_explorer_path(BASE_DIR)
+    if workspace_root is not None and not os.path.isdir(workspace_root):
+        workspace_root = None
+    roots = []
+    if workspace_root is not None:
+        roots.append(workspace_root)
+    roots.extend(root for root in explorer_roots if root not in roots)
+    searched_roots = []
     try:
-        for root in _file_explorer_roots():
+        for root in roots:
             if not os.path.isdir(root):
                 continue
             for current_path, directories, files in os.walk(root, followlinks=False):
@@ -2188,6 +2197,13 @@ def search_assistant_files():
                     if not name.startswith(".venv")
                     and name != "__pycache__"
                     and not os.path.islink(os.path.join(current_path, name))
+                    and not any(
+                        _path_is_within_root(
+                            os.path.realpath(os.path.join(current_path, name)),
+                            searched_root,
+                        )
+                        for searched_root in searched_roots
+                    )
                 )
                 files.sort()
                 visited += len(directories) + len(files)
@@ -2226,12 +2242,17 @@ def search_assistant_files():
                         break
                 if truncated:
                     break
+            searched_roots.append(root)
             if truncated:
                 break
     except OSError:
         return jsonify({"error": "Could not search server files"}), 403
 
-    entries.sort(key=lambda entry: (entry["name"].casefold(), entry["path"].casefold()))
+    entries.sort(key=lambda entry: (
+        0 if workspace_root and _path_is_within_root(entry["path"], workspace_root) else 1,
+        entry["name"].casefold(),
+        entry["path"].casefold(),
+    ))
     return jsonify({"entries": entries, "truncated": truncated})
 
 
