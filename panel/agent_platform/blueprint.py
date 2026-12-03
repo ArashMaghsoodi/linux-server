@@ -4,14 +4,15 @@ import json
 import os
 import re
 import secrets
+import threading
 from datetime import datetime, timezone
 from contextlib import closing
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request, stream_with_context
 
 from .database import AgentPlatformDatabase, resolve_database_path
 from .inference import ModelLifecycleManager, PRIMARY_MODEL, VISION_MODEL
-from .providers import ProviderError
+from .providers import OllamaRequestControl, ProviderError
 
 
 CAPABILITIES = {
@@ -218,12 +219,20 @@ def agent_message_for_inference(role, content, metadata):
 def create_agents_blueprint(login_required):
     blueprint = Blueprint("agents", __name__, url_prefix="/api/agents")
     database = AgentPlatformDatabase(resolve_database_path())
+    active_requests = {}
+    active_requests_lock = threading.Lock()
+
     database.migrate()
 
     lifecycle = ModelLifecycleManager(
         concurrency=int(os.environ.get("AGENT_INFERENCE_CONCURRENCY", "1")),
         ollama_models=os.environ.get("OLLAMA_MODELS"),
     )
+
+    def release_request(request_id, control):
+        with active_requests_lock:
+            if active_requests.get(request_id, (None, None))[1] is control:
+                active_requests.pop(request_id, None)
 
     @blueprint.before_request
     @login_required
@@ -484,25 +493,43 @@ def create_agents_blueprint(login_required):
         if request.content_length is not None and request.content_length > 16 * 1024 * 1024:
             return jsonify(error="Agent request is too large"), 413
         payload = request.get_json(silent=True)
-        if not isinstance(payload, dict) or not isinstance(payload.get("content"), str):
-            return jsonify(error="Message content is required"), 400
-        content = payload["content"].strip()
-        try:
-            attachments = normalize_agent_attachments(payload.get("attachments"))
-        except AgentInputError as error:
-            return jsonify(error=str(error)), error.status_code
-        if not content and not attachments:
-            return jsonify(error="Message content or an attachment is required"), 400
-        content_parts = [content] if content else []
-        for attachment in (item for item in attachments if "text" in item):
-            content_parts.append(f"[Attached file: {attachment['name']}]\n{attachment['text']}")
-        content = "\n\n".join(content_parts)
-        try:
-            content.encode("utf-8")
-        except UnicodeEncodeError:
-            return jsonify(error="Message contains invalid text"), 400
-        if len(content) > 20000:
-            return jsonify(error="Message text and attached documents must total 20,000 characters or less"), 413
+        if not isinstance(payload, dict):
+            return jsonify(error="Invalid JSON body"), 400
+        streaming = payload.get("stream", False)
+        regenerate = payload.get("regenerate", False)
+        if not isinstance(streaming, bool) or not isinstance(regenerate, bool):
+            return jsonify(error="Invalid message options"), 400
+        if regenerate:
+            if payload.get("content") not in (None, "") or payload.get("attachments") not in (None, []):
+                return jsonify(error="Regeneration cannot include a new message or attachments"), 400
+            content = ""
+            attachments = []
+        else:
+            if not isinstance(payload.get("content"), str):
+                return jsonify(error="Message content is required"), 400
+            content = payload["content"].strip()
+            try:
+                attachments = normalize_agent_attachments(payload.get("attachments"))
+            except AgentInputError as error:
+                return jsonify(error=str(error)), error.status_code
+            if not content and not attachments:
+                return jsonify(error="Message content or an attachment is required"), 400
+            content_parts = [content] if content else []
+            for attachment in (item for item in attachments if "text" in item):
+                content_parts.append(f"[Attached file: {attachment['name']}]\n{attachment['text']}")
+            content = "\n\n".join(content_parts)
+            try:
+                content.encode("utf-8")
+            except UnicodeEncodeError:
+                return jsonify(error="Message contains invalid text"), 400
+            if len(content) > 20000:
+                return jsonify(error="Message text and attached documents must total 20,000 characters or less"), 413
+
+        request_id = ""
+        if streaming:
+            request_id = request.headers.get("X-Agent-Request-Id", "")
+            if not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id):
+                return jsonify(error="Missing or invalid agent request id"), 400
 
         metadata_attachments = [
             {"name": item["name"], "type": "image", "data": item["data"]}
@@ -511,6 +538,7 @@ def create_agents_blueprint(login_required):
         ]
         metadata = {"attachments": metadata_attachments} if metadata_attachments else {}
         now = utc_now()
+        control = OllamaRequestControl() if streaming else None
         with closing(database.connect()) as connection:
             session_row = connection.execute(
                 "SELECT s.*, a.system_prompt, a.model, a.model_parameters, a.skills "
@@ -520,32 +548,123 @@ def create_agents_blueprint(login_required):
             if session_row is None:
                 return jsonify(error="Session not found"), 404
             history = connection.execute(
-                "SELECT role, content, metadata FROM messages WHERE session_id = ? ORDER BY created_at ASC LIMIT 40",
+                "SELECT * FROM messages WHERE session_id = ? ORDER BY created_at DESC LIMIT 40",
                 (session_id,),
             ).fetchall()
-            connection.execute(
-                "INSERT INTO messages (id, session_id, role, content, metadata, created_at) VALUES (?, ?, 'user', ?, ?, ?)",
-                (secrets.token_hex(16), session_id, content, json.dumps(metadata), now),
+            history = list(reversed(history))
+            replaced_message_id = None
+            if regenerate:
+                if not history or history[-1]["role"] != "assistant":
+                    return jsonify(error="There is no assistant response to regenerate"), 400
+                replaced_message_id = history[-1]["id"]
+                history.pop()
+                if not history or history[-1]["role"] != "user":
+                    return jsonify(error="The latest user message cannot be found"), 400
+            try:
+                skills = normalize_agent_skills(json.loads(session_row["skills"] or "[]"))
+            except (AgentInputError, json.JSONDecodeError):
+                current_app.logger.error(
+                    "Stored agent skills are invalid for agent %s",
+                    session_row["agent_id"],
+                )
+                return jsonify(error="Agent skill settings are invalid"), 500
+            messages = []
+            for row in history:
+                row_metadata = json.loads(row["metadata"] or "{}")
+                messages.append(agent_message_for_inference(row["role"], row["content"], row_metadata))
+            if not regenerate:
+                messages.append(agent_message_for_inference("user", content, metadata))
+            messages.insert(0, {
+                "role": "system",
+                "content": build_agent_system_prompt(session_row["system_prompt"], skills),
+            })
+            if streaming:
+                with active_requests_lock:
+                    if request_id in active_requests:
+                        return jsonify(error="An agent request with this id is already active"), 409
+                    if not regenerate:
+                        connection.execute(
+                            "INSERT INTO messages (id, session_id, role, content, metadata, created_at) VALUES (?, ?, 'user', ?, ?, ?)",
+                            (secrets.token_hex(16), session_id, content, json.dumps(metadata), now),
+                        )
+                        connection.execute(
+                            "UPDATE sessions SET updated_at = ? WHERE id = ?", (now, session_id)
+                        )
+                        connection.commit()
+                    active_requests[request_id] = (session_id, control)
+            elif not regenerate:
+                connection.execute(
+                    "INSERT INTO messages (id, session_id, role, content, metadata, created_at) VALUES (?, ?, 'user', ?, ?, ?)",
+                    (secrets.token_hex(16), session_id, content, json.dumps(metadata), now),
+                )
+                connection.execute(
+                    "UPDATE sessions SET updated_at = ? WHERE id = ?", (now, session_id)
+                )
+                connection.commit()
+
+        if streaming:
+            def stream_response():
+                answer_parts = []
+                try:
+                    if control.cancelled.is_set():
+                        return
+                    if any(message.get("images") for message in messages):
+                        answer_stream = lifecycle.multimodal_chat_stream(
+                            messages,
+                            request_control=control,
+                        )
+                    else:
+                        answer_stream = lifecycle.primary_chat_stream(
+                            messages,
+                            request_control=control,
+                        )
+                    for chunk in answer_stream:
+                        if control.cancelled.is_set():
+                            break
+                        if not isinstance(chunk, str):
+                            raise ProviderError("Agent returned an invalid response chunk")
+                        if chunk:
+                            answer_parts.append(chunk)
+                            yield f"data: {json.dumps({'delta': chunk}, ensure_ascii=False)}\n\n"
+                    if not control.cancelled.is_set():
+                        yield "data: [DONE]\n\n"
+                except ProviderError as error:
+                    if not control.cancelled.is_set():
+                        current_app.logger.error(
+                            "Agent inference failed for session %s: %s",
+                            session_id,
+                            error,
+                        )
+                        yield f"data: {json.dumps({'error': str(error)}, ensure_ascii=False)}\n\n"
+                finally:
+                    answer = "".join(answer_parts)
+                    if answer:
+                        answer_now = utc_now()
+                        with closing(database.connect()) as connection:
+                            if replaced_message_id:
+                                connection.execute(
+                                    "DELETE FROM messages WHERE id = ? AND session_id = ?",
+                                    (replaced_message_id, session_id),
+                                )
+                            connection.execute(
+                                "INSERT INTO messages (id, session_id, role, content, metadata, created_at) VALUES (?, ?, 'assistant', ?, '{}', ?)",
+                                (secrets.token_hex(16), session_id, answer, answer_now),
+                            )
+                            connection.execute(
+                                "UPDATE sessions SET updated_at = ? WHERE id = ?",
+                                (answer_now, session_id),
+                            )
+                            connection.commit()
+                    release_request(request_id, control)
+
+            response = Response(
+                stream_with_context(stream_response()),
+                content_type="text/event-stream",
+                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
             )
-            connection.execute(
-                "UPDATE sessions SET updated_at = ? WHERE id = ?", (now, session_id)
-            )
-            connection.commit()
-        messages = []
-        for row in history:
-            row_metadata = json.loads(row["metadata"] or "{}")
-            messages.append(agent_message_for_inference(row["role"], row["content"], row_metadata))
-        messages.append(agent_message_for_inference("user", content, metadata))
-        try:
-            skills = normalize_agent_skills(json.loads(session_row["skills"] or "[]"))
-        except (AgentInputError, json.JSONDecodeError):
-            current_app.logger.error(
-                "Stored agent skills are invalid for agent %s",
-                session_row["agent_id"],
-            )
-            return jsonify(error="Agent skill settings are invalid"), 500
-        system_prompt = build_agent_system_prompt(session_row["system_prompt"], skills)
-        messages.insert(0, {"role": "system", "content": system_prompt})
+            response.call_on_close(lambda: release_request(request_id, control))
+            return response
+
         try:
             if any(message.get("images") for message in messages):
                 answer = lifecycle.multimodal_chat(messages)
@@ -555,6 +674,11 @@ def create_agents_blueprint(login_required):
             return jsonify(error="Agent inference failed", detail=str(error)), 502
         answer_now = utc_now()
         with closing(database.connect()) as connection:
+            if replaced_message_id:
+                connection.execute(
+                    "DELETE FROM messages WHERE id = ? AND session_id = ?",
+                    (replaced_message_id, session_id),
+                )
             connection.execute(
                 "INSERT INTO messages (id, session_id, role, content, metadata, created_at) VALUES (?, ?, 'assistant', ?, '{}', ?)",
                 (secrets.token_hex(16), session_id, answer, answer_now),
@@ -564,6 +688,23 @@ def create_agents_blueprint(login_required):
             )
             connection.commit()
         return jsonify({"answer": answer})
+
+    @blueprint.post("/sessions/<session_id>/stop")
+    def stop_message(session_id):
+        payload = request.get_json(silent=True)
+        request_id = payload.get("request_id") if isinstance(payload, dict) else None
+        if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id):
+            return jsonify(error="Invalid agent request id"), 400
+        with active_requests_lock:
+            active = active_requests.get(request_id)
+            if active is not None and active[0] == session_id:
+                active_requests.pop(request_id, None)
+            else:
+                active = None
+        if active is None:
+            return jsonify({"stopped": False})
+        active[1].stop()
+        return jsonify({"stopped": True})
 
     @blueprint.put("/sessions/<session_id>")
     def rename_session(session_id):

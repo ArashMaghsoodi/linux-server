@@ -252,11 +252,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-session-button { width:100%; border:0; border-radius:4px; background:transparent; color:var(--text-2); padding:7px 8px; text-align:left; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .agent-session-button:hover { background:var(--surface-2); color:var(--text); }
 .agent-session-button.active { background:#172421; color:var(--accent-2); }
-.agent-main { min-width:0; display:grid; grid-template-rows:auto minmax(360px,1fr) auto; }
+.agent-main { min-width:0; display:grid; grid-template-rows:auto minmax(360px,1fr) auto auto; }
 .agent-header { min-height:50px; display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
 .agent-header-identity { display:flex; align-items:baseline; gap:10px; min-width:0; }
 .agent-header-identity strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.agent-messages { overflow:auto; padding:14px; display:flex; flex-direction:column; gap:8px; }
+.agent-messages { min-height:0; max-height:min(65vh,620px); overflow-x:hidden; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:8px; }
 .agent-message { max-width:82%; border:1px solid var(--line); border-radius:7px; padding:9px 11px; white-space:pre-wrap; }
 .agent-message.user { align-self:flex-end; background:#162024; }
 .agent-message.assistant { align-self:flex-start; background:var(--surface-2); }
@@ -896,12 +896,14 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
               <main class="agent-main">
                 <div class="agent-header"><div class="agent-header-identity"><strong id="agent-name">Select an agent</strong><span class="log-meta" id="agent-model">—</span></div><button aria-label="Start a new chat" class="btn btn-compact" id="agent-new-chat" title="New chat" type="button"><span data-lucide="plus"></span><span>New chat</span></button></div>
                 <div class="agent-messages" id="agent-messages"></div>
+                <div aria-live="polite" class="assistant-activity" id="agent-activity" role="status"></div>
                 <div class="assistant-composer">
                   <div aria-label="Attachments" aria-live="polite" class="assistant-attachments" hidden id="agent-attachments" role="list"></div>
                   <div class="assistant-input-wrap" id="agent-input-wrap">
                     <input accept="image/*,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.py,.js,.ts,.tsx,.jsx,.html,.css,.sh,.sql,.toml,.ini,.conf" aria-label="Attach images or text documents" class="assistant-file-input" hidden id="agent-file-input" multiple type="file">
                     <button aria-label="Attach images or text documents" class="btn assistant-attach" id="agent-attach-btn" title="Attach images or text documents" type="button"><span data-lucide="paperclip"></span></button>
-                    <div aria-label="Message this agent" aria-multiline="true" class="assistant-input field" contenteditable="true" data-placeholder="Message this agent…" dir="auto" id="agent-input" role="textbox" spellcheck="true"></div>
+                    <div aria-autocomplete="list" aria-controls="agent-file-suggestions" aria-expanded="false" aria-label="Message this agent" aria-multiline="true" class="assistant-input field" contenteditable="true" data-placeholder="Message this agent…" dir="auto" id="agent-input" role="textbox" spellcheck="true"></div>
+                    <div aria-label="Server file suggestions" class="assistant-file-suggestions" hidden id="agent-file-suggestions" role="listbox"></div>
                     <button aria-label="Send message" class="btn btn-start assistant-send" id="agent-send" title="Send message" type="button"><span data-lucide="sendHorizontal"></span></button>
                   </div>
                 </div>
@@ -1179,6 +1181,9 @@ const state = {
         modelParameters: {},
         skills: [],
         attachments: [],
+        messages: [],
+        request: null,
+        fileSuggestions: { timer: null, requestId: 0, items: [], activeIndex: -1, query: '' },
     },
     assistant: {
         messages: [],
@@ -3238,8 +3243,8 @@ function assistantImageParts(content) {
         .map(part => part.image_url.url);
 }
 
-function getCurrentAssistantMention() {
-    const editor = $('assistant-input');
+function getCurrentFileMention(editorId) {
+    const editor = $(editorId);
     const selection = window.getSelection();
     if (!selection?.rangeCount || !selection.isCollapsed || !editor.contains(selection.anchorNode)) return null;
     if (selection.anchorNode.nodeType !== Node.TEXT_NODE) return null;
@@ -3253,6 +3258,14 @@ function getCurrentAssistantMention() {
 }
 
 function closeAssistantFileSuggestions() {
+function getCurrentAssistantMention() {
+    return getCurrentFileMention('assistant-input');
+}
+
+function getCurrentAgentMention() {
+    return getCurrentFileMention('agent-input');
+}
+
     const suggestions = assistant.fileSuggestions;
     window.clearTimeout(suggestions.timer);
     suggestions.requestId += 1;
@@ -3350,6 +3363,103 @@ async function searchAssistantFiles(query, requestId) {
 }
 
 function renderAssistantContent(target, content, mentions = []) {
+function closeAgentFileSuggestions() {
+    const suggestions = state.agents.fileSuggestions;
+    window.clearTimeout(suggestions.timer);
+    suggestions.requestId += 1;
+    suggestions.items = [];
+    suggestions.activeIndex = -1;
+    suggestions.query = '';
+    $('agent-file-suggestions').hidden = true;
+    $('agent-file-suggestions').replaceChildren();
+    $('agent-input').setAttribute('aria-expanded', 'false');
+    $('agent-input').removeAttribute('aria-activedescendant');
+}
+
+function renderAgentFileSuggestions(entries, message = '') {
+    const list = $('agent-file-suggestions');
+    const suggestions = state.agents.fileSuggestions;
+    suggestions.items = entries;
+    suggestions.activeIndex = entries.length ? 0 : -1;
+    list.hidden = false;
+    list.replaceChildren();
+    $('agent-input').setAttribute('aria-expanded', 'true');
+    if (!entries.length) {
+        list.append(h('div', {
+            class: 'assistant-file-suggestions-status',
+            role: 'option',
+            'aria-disabled': 'true',
+            text: message || 'No matching supported files.',
+        }));
+        return;
+    }
+    entries.forEach((entry, index) => {
+        const option = h('div', {
+            id: `agent-file-suggestion-${index}`,
+            class: 'assistant-file-suggestion',
+            role: 'option',
+            tabindex: '-1',
+            'aria-selected': String(index === suggestions.activeIndex),
+            'data-index': String(index),
+        },
+            h('strong', { class: 'assistant-file-suggestion-name', text: entry.name }),
+            h('span', { class: 'assistant-file-suggestion-path', text: entry.path }));
+        option.addEventListener('pointerdown', event => event.preventDefault());
+        option.addEventListener('click', () => void addAgentServerFile(entry));
+        list.append(option);
+    });
+    $('agent-input').setAttribute('aria-activedescendant', 'agent-file-suggestion-0');
+}
+
+function setActiveAgentSuggestion(index) {
+    const suggestions = state.agents.fileSuggestions;
+    if (!suggestions.items.length) return;
+    suggestions.activeIndex = (index + suggestions.items.length) % suggestions.items.length;
+    $('agent-file-suggestions').querySelectorAll('[role=option][data-index]').forEach(option => {
+        const selected = Number(option.dataset.index) === suggestions.activeIndex;
+        option.setAttribute('aria-selected', String(selected));
+    });
+    $('agent-input').setAttribute('aria-activedescendant', `agent-file-suggestion-${suggestions.activeIndex}`);
+    $('agent-file-suggestions').children[suggestions.activeIndex].scrollIntoView({ block: 'nearest' });
+}
+
+function queueAgentFileSearch() {
+    const mention = getCurrentAgentMention();
+    if (!mention) {
+        closeAgentFileSuggestions();
+        return;
+    }
+    const suggestions = state.agents.fileSuggestions;
+    window.clearTimeout(suggestions.timer);
+    suggestions.query = mention.query;
+    suggestions.requestId += 1;
+    const requestId = suggestions.requestId;
+    $('agent-input').setAttribute('aria-expanded', 'true');
+    $('agent-input').removeAttribute('aria-activedescendant');
+    renderAgentFileSuggestions([], 'Searching server files…');
+    suggestions.timer = window.setTimeout(() => {
+        void searchAgentFiles(mention.query, requestId);
+    }, 120);
+}
+
+async function searchAgentFiles(query, requestId) {
+    try {
+        const data = await apiJson(
+            `/api/assistant/files/search?q=${encodeURIComponent(query)}`,
+            undefined,
+            'Could not search server files',
+        );
+        if (requestId !== state.agents.fileSuggestions.requestId
+            || getCurrentAgentMention()?.query !== query) return;
+        renderAgentFileSuggestions(data.entries || [], data.truncated
+            ? 'Showing the first matching files. Refine your search.'
+            : 'No matching supported files.');
+    } catch (error) {
+        if (requestId !== state.agents.fileSuggestions.requestId) return;
+        renderAgentFileSuggestions([], error.message);
+    }
+}
+
     target.replaceChildren();
     if (typeof content === 'string') {
         renderChatMessage(target, content);
@@ -3521,6 +3631,79 @@ async function addAssistantServerFile(entry) {
 }
 
 function readAssistantImage(file, mimeType) {
+function insertAgentFileMention(entry, attachment) {
+    const mention = getCurrentAgentMention();
+    if (!mention || mention.query !== state.agents.fileSuggestions.query) return false;
+    const editor = $('agent-input');
+    const node = h('span', {
+        class: 'assistant-file-mention',
+        contenteditable: 'false',
+        'data-agent-attachment-id': attachment.mentionId,
+        'data-agent-file-path': entry.path,
+        text: `@${entry.name}`,
+    });
+    mention.range.deleteContents();
+    mention.range.insertNode(node);
+    const caret = document.createRange();
+    const followingText = node.nextSibling;
+    if (followingText?.nodeType === 3 && /^\s/.test(followingText.textContent)) {
+        caret.setStart(followingText, 1);
+    } else {
+        const separator = document.createTextNode(' ');
+        node.after(separator);
+        caret.setStartAfter(separator);
+    }
+    caret.collapse(true);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(caret);
+    editor.focus();
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+}
+
+async function addAgentServerFile(entry) {
+    if (state.agents.attachments.length >= 4) {
+        showToast('Attach up to four files per message.', 'error');
+        return;
+    }
+    try {
+        const file = await apiJson(
+            `/api/assistant/files/content?path=${encodeURIComponent(entry.path)}`,
+            undefined,
+            'Could not attach server file',
+        );
+        const mention = getCurrentAgentMention();
+        if (!mention || mention.query !== state.agents.fileSuggestions.query) return;
+        const image = typeof file.data === 'string';
+        const textLength = state.agents.attachments
+            .filter(attachment => typeof attachment.text === 'string')
+            .reduce((length, attachment) => length + attachment.text.length, 0)
+            + (typeof file.text === 'string' ? file.text.length : 0);
+        if (textLength > 20000) throw new Error('Attached text documents must total 20,000 characters or less.');
+        const imageSize = state.agents.attachments
+            .filter(attachment => attachment.data)
+            .reduce((size, attachment) => size + attachment.size, 0)
+            + (image ? file.size_bytes : 0);
+        if (imageSize > 8 * 1024 * 1024) throw new Error('Attached images must total 8 MB or less.');
+        const attachment = {
+            name: file.name,
+            path: file.path,
+            source: 'server',
+            mentionId: createAssistantUuid(),
+            size: file.size_bytes,
+            ...(image ? { data: file.data } : { text: file.text }),
+        };
+        if (!insertAgentFileMention(entry, attachment)) return;
+        state.agents.attachments.push(attachment);
+        renderAgentAttachments();
+        closeAgentFileSuggestions();
+        resizeAgentInput();
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
@@ -3618,16 +3801,51 @@ function onAgentPaste(event) {
 }
 
 function removeAgentAttachment(index) {
-    state.agents.attachments.splice(index, 1);
+    const [attachment] = state.agents.attachments.splice(index, 1);
+    if (attachment?.mentionId) {
+        const editor = $('agent-input');
+        const mention = [...editor.querySelectorAll('[data-agent-attachment-id]')]
+            .find(node => node.dataset.agentAttachmentId === attachment.mentionId);
+        if (mention) {
+            const range = document.createRange();
+            range.setStartBefore(mention);
+            range.collapse(true);
+            mention.remove();
+            editor.focus();
+            window.getSelection().removeAllRanges();
+            window.getSelection().addRange(range);
+            editor.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
     renderAgentAttachments();
 }
 
 function clearAgentAttachments() {
     state.agents.attachments = [];
+    const mentionIds = new Set(state.agents.attachments.map(attachment => attachment.mentionId).filter(Boolean));
+    $('agent-input').querySelectorAll('[data-agent-attachment-id]').forEach(node => {
+        if (mentionIds.has(node.dataset.agentAttachmentId)) node.remove();
+    });
     renderAgentAttachments();
+    closeAgentFileSuggestions();
 }
 
 async function onAssistantFilesSelected(event) {
+function reconcileAgentFileMentions() {
+    const presentIds = new Set([...$('agent-input').querySelectorAll('[data-agent-attachment-id]')]
+        .map(node => node.dataset.agentAttachmentId));
+    const previousCount = state.agents.attachments.length;
+    state.agents.attachments = state.agents.attachments.filter(attachment =>
+        !attachment.mentionId || presentIds.has(attachment.mentionId));
+    if (state.agents.attachments.length !== previousCount) renderAgentAttachments();
+}
+
+function onAgentInput() {
+    resizeAgentInput();
+    reconcileAgentFileMentions();
+    queueAgentFileSearch();
+}
+
     const files = Array.from(event.target.files || []);
     event.target.value = '';
     await addAssistantFiles(files);
@@ -4563,9 +4781,9 @@ async function regenerate(index) {
 }
 
 /* 6f. Composer keyboard: Enter sends, Shift+Enter adds a line */
-function adjacentAssistantMention(direction) {
+function adjacentComposerMention(inputId, selector, direction) {
     const selection = window.getSelection();
-    if (!selection?.rangeCount || !selection.isCollapsed || !$('assistant-input').contains(selection.anchorNode)) return null;
+    if (!selection?.rangeCount || !selection.isCollapsed || !$(inputId).contains(selection.anchorNode)) return null;
     let node = selection.anchorNode;
     if (node.nodeType === Node.TEXT_NODE) {
         if (direction === 'backward' && selection.anchorOffset !== 0) return null;
@@ -4577,7 +4795,15 @@ function adjacentAssistantMention(direction) {
     while (node?.nodeType === Node.TEXT_NODE && !node.textContent) {
         node = node[direction === 'backward' ? 'previousSibling' : 'nextSibling'];
     }
-    return node?.matches?.('[data-assistant-attachment-id]') ? node : null;
+    return node?.matches?.(selector) ? node : null;
+}
+
+function adjacentAssistantMention(direction) {
+    return adjacentComposerMention('assistant-input', '[data-assistant-attachment-id]', direction);
+}
+
+function adjacentAgentMention(direction) {
+    return adjacentComposerMention('agent-input', '[data-agent-attachment-id]', direction);
 }
 
 function deleteAdjacentAssistantMention(direction) {
@@ -4591,6 +4817,16 @@ function deleteAdjacentAssistantMention(direction) {
 }
 
 function onAssistantInput() {
+function deleteAdjacentAgentMention(direction) {
+    const mention = adjacentAgentMention(direction);
+    if (!mention) return false;
+    const index = state.agents.attachments.findIndex(attachment =>
+        attachment.mentionId === mention.dataset.agentAttachmentId);
+    if (index !== -1) removeAgentAttachment(index);
+    else mention.remove();
+    return true;
+}
+
     resizeAssistantInput();
     reconcileAssistantFileMentions();
     queueAssistantFileSearch();
@@ -4817,11 +5053,16 @@ function addAgentSkill() {
 
 async function selectAgent(agentId) {
     state.agents.selectedId = agentId;
+    if (state.agents.request) stopAgentGeneration();
     state.agents.sessionId = '';
+    setAgentComposerBusy(false);
     state.agents.newChat = false;
     state.agents.sessions = [];
     clearAgentAttachments();
+    state.agents.messages = [];
+    setAgentActivity('');
     renderAgentList();
+    renderAgentMessages();
     try {
         const [agentData, sessionsData] = await Promise.all([
             apiJson(`/api/agents/registry/${encodeURIComponent(agentId)}`, {}, 'Could not load agent'),
@@ -4851,7 +5092,6 @@ async function selectAgent(agentId) {
             ? [...new Set(selectedModels.filter(model => typeof model === 'string' && model.trim()).map(model => model.trim()))]
             : [agent.model || 'qwen3.5:2b'];
         renderAgentModelCapsules();
-        $('agent-messages').replaceChildren();
         if (state.agents.sessions.length) {
             await openAgentSession(state.agents.sessions[0].id);
         } else {
@@ -4863,47 +5103,91 @@ async function selectAgent(agentId) {
     }
 }
 
-function renderAgentMessage(message) {
+function renderAgentMessage(message, index) {
     const role = message.role === 'assistant' ? 'assistant' : 'user';
-    const element = h('div', { class: `agent-message ${role}` });
+    const group = h('div', { class: `assistant-message-group agent-message-group ${role}` });
+    const content = h('div', { class: 'assistant-message-content' });
+    const element = h('div', { class: `assistant-message agent-message ${role}`, dir: 'auto' });
     const metadata = typeof message.metadata === 'string'
         ? JSON.parse(message.metadata || '{}')
         : (message.metadata || {});
     const attachments = Array.isArray(metadata.attachments) ? metadata.attachments : [];
     if (attachments.length) {
-        const attachmentList = h('div', { class: 'agent-message-attachments' });
+        const attachmentList = h('div', { class: 'assistant-message-image-stack agent-message-attachments' });
         for (const attachment of attachments) {
             if (attachment.type === 'image' && typeof attachment.data === 'string') {
                 attachmentList.append(h('button', {
-                    class: 'agent-message-attachment-image',
+                    class: 'assistant-message-image-preview',
                     type: 'button',
                     title: `Preview ${attachment.name}`,
                     'aria-label': `Preview ${attachment.name}`,
                     onclick: event => openAssistantImagePreview(attachment.data, event.currentTarget),
-                }, h('img', { src: attachment.data, alt: attachment.name, loading: 'lazy' })));
+                }, h('img', { src: attachment.data, alt: attachment.name, loading: 'lazy' }),
+                h('span', { class: 'assistant-message-image-overlay', 'aria-hidden': 'true' },
+                    h('span', { html: ICONS.zoomIn }))));
             } else {
                 attachmentList.append(h('span', { class: 'agent-message-attachment-file' },
                     h('span', { 'aria-hidden': 'true', text: 'FILE' }),
                     h('span', { text: attachment.name, title: attachment.name })));
             }
         }
-        element.append(attachmentList);
+        content.append(attachmentList);
     }
-    if (message.content) element.append(h('div', { class: 'assistant-message-text', text: message.content }));
-    return element;
+    if (message.content) renderAssistantContent(element, message.content, message.mentions || []);
+    else if (message.pending) element.textContent = message.placeholder || 'Agent is thinking…';
+    content.append(element);
+    if (!message.pending) {
+        const copyContent = message.content || (attachments.length ? '[Attachment]' : '');
+        const actions = h('div', { class: 'assistant-message-actions' });
+        if (copyContent) {
+            actions.append(h('button', {
+                class: 'assistant-message-action',
+                type: 'button',
+                title: 'Copy message',
+                'aria-label': 'Copy message',
+                html: ICONS.copy,
+                onclick: () => copyText(copyContent, 'Message copied to clipboard!'),
+            }));
+        }
+        if (role === 'assistant') {
+            actions.append(h('button', {
+                class: 'assistant-message-action',
+                type: 'button',
+                title: 'Regenerate response',
+                'aria-label': 'Regenerate response',
+                html: ICONS.refreshCw,
+                onclick: () => regenerateAgentMessage(index),
+            }));
+        }
+        content.append(actions);
+    }
+    group.append(content);
+    return group;
+}
+
+function renderAgentMessages() {
+    const box = $('agent-messages');
+    box.replaceChildren(...state.agents.messages.map((message, index) =>
+        renderAgentMessage(message, index)));
+    box.scrollTop = box.scrollHeight;
 }
 
 async function openAgentSession(sessionId) {
     state.agents.sessionId = sessionId;
+    if (state.agents.request && state.agents.request.sessionId !== sessionId) {
+        stopAgentGeneration();
+    }
     state.agents.newChat = false;
     clearAgentAttachments();
+    state.agents.messages = [];
+    setAgentActivity('');
     renderAgentList();
+    renderAgentMessages();
     try {
         const data = await apiJson(`/api/agents/sessions/${encodeURIComponent(sessionId)}/messages`, {}, 'Could not load messages');
         if (state.agents.sessionId !== sessionId) return;
-        const box = $('agent-messages');
-        box.replaceChildren(...(data.messages || []).map(renderAgentMessage));
-        box.scrollTop = box.scrollHeight;
+        state.agents.messages = data.messages || [];
+        renderAgentMessages();
     } catch (error) {
         showToast(error.message, 'error');
     }
@@ -4965,14 +5249,17 @@ function startNewAgentChat() {
         return;
     }
     state.agents.sessionId = '';
+    if (state.agents.request) stopAgentGeneration();
     state.agents.newChat = true;
-    $('agent-messages').replaceChildren();
+    state.agents.messages = [];
+    setAgentActivity('');
+    renderAgentMessages();
     clearAgentAttachments();
     $('agent-input').focus();
     renderAgentList();
 }
 
-async function createAgentSession() {
+async function createAgentSession(signal) {
     if (!state.agents.selectedId) {
         showToast('Select an agent first.', 'error');
         return false;
@@ -4980,7 +5267,7 @@ async function createAgentSession() {
     try {
         const data = await apiJson(
             `/api/agents/${encodeURIComponent(state.agents.selectedId)}/sessions`,
-            jsonOptions('POST', { name: 'New conversation' }),
+            { ...jsonOptions('POST', { name: 'New conversation' }), signal },
             'Could not create session',
         );
         state.agents.sessionId = data.session.id;
@@ -4989,7 +5276,7 @@ async function createAgentSession() {
         renderAgentList();
         return true;
     } catch (error) {
-        showToast(error.message, 'error');
+        if (error.name !== 'AbortError') showToast(error.message, 'error');
         return false;
     }
 }
@@ -5009,60 +5296,289 @@ function resizeAgentInput() {
 
 function onAgentInputKeydown(event) {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    const list = $('agent-file-suggestions');
+    const suggestions = state.agents.fileSuggestions;
+    if (!list.hidden) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            setActiveAgentSuggestion(suggestions.activeIndex + (event.key === 'ArrowDown' ? 1 : -1));
+            return;
+        }
+        if ((event.key === 'Enter' || event.key === 'Tab') && suggestions.items.length) {
+            event.preventDefault();
+            void addAgentServerFile(suggestions.items[suggestions.activeIndex]);
+            return;
+        }
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeAgentFileSuggestions();
+            return;
+        }
+    }
+    if (event.key === 'Backspace' && deleteAdjacentAgentMention('backward')) {
+        event.preventDefault();
+        return;
+    }
+    if (event.key === 'Delete' && deleteAdjacentAgentMention('forward')) {
+        event.preventDefault();
+        return;
+    }
         event.preventDefault();
         sendAgentMessage();
     }
 }
 
 function setAgentComposerBusy(busy) {
-    $('agent-input').setAttribute('contenteditable', String(!busy));
-    $('agent-file-input').disabled = busy;
-    $('agent-attach-btn').disabled = busy;
-    $('agent-send').disabled = busy;
+    const button = $('agent-send');
+    $('agent-messages').setAttribute('aria-busy', String(busy));
+    button.classList.toggle('btn-start', !busy);
+    button.classList.toggle('btn-delete', busy);
+    button.classList.toggle('is-busy', busy);
+    button.innerHTML = busy
+        ? `${ICONS.square}<span>Stop</span>`
+        : ICONS.sendHorizontal;
+    button.title = busy ? 'Stop response' : 'Send message';
+    button.setAttribute('aria-label', busy ? 'Stop response' : 'Send message');
+    button.disabled = !busy && !state.agents.selectedId;
 }
 
-async function sendAgentMessage() {
-    if ($('agent-send').disabled) return;
+function setAgentActivity(text = '') {
+    $('agent-activity').textContent = text;
+}
+
+function onAgentSendClick() {
+    if (state.agents.request) stopAgentGeneration();
+    else void sendAgentMessage();
+}
+
+function stopAgentGeneration() {
+    const active = state.agents.request;
+    if (!active) return;
+    if (active.sessionId) {
+        fetch(
+            `/api/agents/sessions/${encodeURIComponent(active.sessionId)}/stop`,
+            jsonOptions('POST', { request_id: active.requestId }),
+        ).then(response => {
+            if (!response.ok) throw new Error('Could not stop the agent response.');
+        }).catch(error => showToast(error.message, 'error'));
+    }
+    active.controller.abort();
+    setAgentComposerBusy(false);
+    setAgentActivity('Stopped');
+}
+
+function rollbackAgentRegeneration(reply) {
+    if (!reply.replacesMessage || !state.agents.messages.includes(reply.replacesMessage)) return false;
+    const index = state.agents.messages.indexOf(reply);
+    if (index !== -1) state.agents.messages.splice(index, 1);
+    reply.pending = false;
+    renderAgentMessages();
+    return true;
+}
+
+function commitAgentRegeneration(reply) {
+    if (!reply.replacesMessage) return;
+    const index = state.agents.messages.indexOf(reply.replacesMessage);
+    if (index !== -1) state.agents.messages.splice(index, 1);
+    reply.replacesMessage = null;
+}
+
+async function readAgentReplyStream(response, reply, progress) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const processEvent = event => {
+        if (!state.agents.messages.includes(reply)) return;
+        const line = event.split('\n').find(entry => entry.startsWith('data: '));
+        if (!line || line === 'data: [DONE]') return;
+        let data;
+        try {
+            data = JSON.parse(line.slice(6));
+        } catch {
+            return;
+        }
+        if (data.error) {
+            const reason = typeof data.error === 'string' ? data.error : data.error.message;
+            progress.failed = true;
+            reply.pending = false;
+            setAgentActivity('Agent request failed');
+            if (rollbackAgentRegeneration(reply)) {
+                showToast(reason || 'Agent response failed.', 'error');
+                return;
+            }
+            reply.content = `Agent error: ${reason || 'The model returned an error.'}`;
+            setAgentActivity('Agent request failed');
+            showToast(reason || 'Agent response failed.', 'error');
+            renderAgentMessages();
+            return;
+        }
+        if (typeof data.delta !== 'string' || !data.delta) return;
+        if (!progress.started) {
+            progress.started = true;
+            commitAgentRegeneration(reply);
+            reply.content = '';
+            reply.placeholder = '';
+            setAgentActivity('Writing response');
+        }
+        reply.content += data.delta;
+        renderAgentMessages();
+    };
+    while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop();
+        events.forEach(processEvent);
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) processEvent(buffer);
+}
+
+function regenerateAgentMessage(index) {
+    const messages = state.agents.messages;
+    const message = messages[index];
+    if (state.agents.request || index !== messages.length - 1
+        || message?.role !== 'assistant' || messages[index - 1]?.role !== 'user') return;
+    void sendAgentMessage({ regenerate: true, previousMessage: message });
+}
+
+async function sendAgentMessage({ regenerate = false, previousMessage = null } = {}) {
+    if (state.agents.request) return;
     const input = $('agent-input');
-    const content = serializeAgentInput().trim();
-    const attachments = state.agents.attachments.map(({ name, data, text }) =>
+    const content = regenerate
+        ? [...state.agents.messages].reverse().find(message => message.role === 'user')?.content || ''
+        : serializeAgentInput().trim();
+    const attachments = regenerate ? [] : state.agents.attachments.map(({ name, data, text }) =>
         ({ name, ...(typeof data === 'string' ? { data } : { text }) }));
     const documentLength = attachments
         .filter(attachment => typeof attachment.text === 'string')
         .reduce((length, attachment) => length + attachment.text.length, 0);
-    if (!content && !attachments.length) return;
+    if (!state.agents.selectedId) {
+        showToast('Select an agent first.', 'error');
+        return;
+    }
+    if (!regenerate && !content && !attachments.length) return;
     if (content.length + documentLength > 20000) {
         showToast('Message text and attached documents must total 20,000 characters or less.', 'error');
         return;
     }
-    if (!state.agents.sessionId) {
-        if (!await createAgentSession()) return;
-    }
-    if (!state.agents.sessionId) return;
     const metadata = {
         attachments: attachments.map(attachment => attachment.data
             ? { name: attachment.name, type: 'image', data: attachment.data }
             : { name: attachment.name, type: 'text' }),
     };
-    const box = $('agent-messages');
-    box.append(renderAgentMessage({ role: 'user', content, metadata }));
-    input.replaceChildren();
-    clearAgentAttachments();
-    resizeAgentInput();
-    box.scrollTop = box.scrollHeight;
+    if (!regenerate) {
+        state.agents.messages.push({ role: 'user', content, metadata });
+        input.replaceChildren();
+        clearAgentAttachments();
+        resizeAgentInput();
+    }
+    const reply = {
+        role: 'assistant',
+        content: '',
+        pending: true,
+        placeholder: regenerate ? 'Regenerating response…' : 'Connecting to your agent…',
+        ...(previousMessage ? { replacesMessage: previousMessage } : {}),
+    };
+    state.agents.messages.push(reply);
+    renderAgentMessages();
+    setAgentActivity(regenerate ? 'Regenerating response' : 'Message received · preparing agent');
+    const controller = new AbortController();
+    const active = {
+        controller,
+        requestId: createAssistantUuid(),
+        sessionId: state.agents.sessionId,
+        reply,
+    };
+    state.agents.request = active;
     setAgentComposerBusy(true);
     try {
-        const data = await apiJson(
-            `/api/agents/sessions/${encodeURIComponent(state.agents.sessionId)}/messages`,
-            jsonOptions('POST', { content, attachments }),
-            'Could not send message',
+    const progress = { started: false, failed: false };
+    const slowTimer = window.setTimeout(() => {
+        if (progress.started || state.agents.request !== active
+            || !state.agents.messages.includes(reply)) return;
+        reply.placeholder = 'Loading the model and preparing your response…';
+        setAgentActivity('Agent is working');
+        if (state.agents.sessionId === active.sessionId || !active.sessionId) renderAgentMessages();
+    }, 900);
+        if (!active.sessionId) {
+            const created = await createAgentSession(controller.signal);
+            if (!created) {
+                if (!controller.signal.aborted) {
+                    reply.pending = false;
+                    reply.content = 'Could not create a conversation. Please try again.';
+                    renderAgentMessages();
+                }
+                return;
+            }
+            active.sessionId = state.agents.sessionId;
+        }
+        if (controller.signal.aborted) throw new DOMException('Request stopped', 'AbortError');
+        const response = await fetch(
+            `/api/agents/sessions/${encodeURIComponent(active.sessionId)}/messages`,
+            {
+                ...jsonOptions('POST', regenerate
+                    ? { stream: true, regenerate: true }
+                    : { content, attachments, stream: true },
+                { 'X-Agent-Request-Id': active.requestId }),
+                signal: controller.signal,
+            },
         );
-        box.append(renderAgentMessage({ role: 'assistant', content: data.answer }));
-        box.scrollTop = box.scrollHeight;
+        if (response.status === 401) {
+            window.location.href = '/login';
+            return;
+        }
+        if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            const message = typeof data.error === 'string' ? data.error : 'Could not send message';
+            throw new Error(message);
+        }
+        if (controller.signal.aborted || !state.agents.messages.includes(reply)) {
+            throw new DOMException('Request stopped', 'AbortError');
+        }
+        reply.placeholder = 'Agent is thinking…';
+        setAgentActivity('Agent is working');
+        renderAgentMessages();
+        await readAgentReplyStream(response, reply, progress);
+        if (!progress.started && !progress.failed && !controller.signal.aborted) {
+            if (!rollbackAgentRegeneration(reply)) {
+                reply.pending = false;
+                reply.content = 'The agent returned no response. Check its model status and try again.';
+            }
+            setAgentActivity('No response received');
+            renderAgentMessages();
+        } else if (progress.started && !progress.failed) {
+            reply.pending = false;
+            setAgentActivity('');
+            renderAgentMessages();
+        }
     } catch (error) {
-        showToast(error.message, 'error');
+        if (error.name === 'AbortError') {
+            const rolledBack = !progress.started && rollbackAgentRegeneration(reply);
+            if (!rolledBack) {
+                reply.pending = false;
+                if (!progress.started) reply.content = 'Stopped.';
+                if (state.agents.messages.includes(reply)) renderAgentMessages();
+            }
+            if (state.agents.messages.includes(reply)) setAgentActivity('Stopped');
+        } else {
+            if (!rollbackAgentRegeneration(reply)) {
+                reply.pending = false;
+                reply.content = `Agent error: ${error.message}`;
+                if (state.agents.messages.includes(reply)) renderAgentMessages();
+            }
+            if (state.agents.messages.includes(reply)) {
+                setAgentActivity('Agent request failed');
+                showToast(error.message, 'error');
+            }
+        }
     } finally {
-        setAgentComposerBusy(false);
+        window.clearTimeout(slowTimer);
+        if (state.agents.request === active) {
+            state.agents.request = null;
+            setAgentComposerBusy(false);
+        }
     }
 }
 
@@ -5435,14 +5951,15 @@ function bindEvents() {
         else renderAgentModelSuggestions();
     });
     $('agent-model-input').addEventListener('keydown', onAgentModelKeydown);
-    $('agent-send').addEventListener('click', sendAgentMessage);
+    $('agent-send').addEventListener('click', onAgentSendClick);
     $('agent-attach-btn').addEventListener('click', () => $('agent-file-input').click());
     $('agent-file-input').addEventListener('change', onAgentFilesSelected);
     const agentInput = $('agent-input');
-    agentInput.addEventListener('input', resizeAgentInput);
+    agentInput.addEventListener('input', onAgentInput);
     agentInput.addEventListener('keydown', onAgentInputKeydown);
     agentInput.addEventListener('paste', onAgentPaste);
 
+    setAgentComposerBusy(false);
     // Assistant: sidebar
     $('sidebar-toggle-btn').addEventListener('click', toggleSidebar);
     $('new-chat-btn').addEventListener('click', newChat);

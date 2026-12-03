@@ -35,6 +35,18 @@ class ModelLifecycleManager:
             request_options["keep_alive"] = -1
             return self.provider.chat(PRIMARY_MODEL, messages, request_options)
 
+    def primary_chat_stream(self, messages, options=None, request_control=None):
+        with self.semaphore:
+            request_options = dict(options or {})
+            request_options["num_ctx"] = 16384
+            request_options["keep_alive"] = -1
+            yield from self.provider.chat_stream(
+                PRIMARY_MODEL,
+                messages,
+                request_options,
+                request_control=request_control,
+            )
+
     def vision_chat(self, prompt, image_base64):
         return self.multimodal_chat([{
             "role": "user",
@@ -50,4 +62,15 @@ class ModelLifecycleManager:
                 VISION_MODEL,
                 messages,
                 {"num_ctx": 16384, "keep_alive": 0},
+            )
+
+    def multimodal_chat_stream(self, messages, request_control=None):
+        with self.lock:
+            self.ensure_vision_available()
+        with self.semaphore:
+            yield from self.provider.chat_stream(
+                VISION_MODEL,
+                messages,
+                {"num_ctx": 16384, "keep_alive": 0},
+                request_control=request_control,
             )

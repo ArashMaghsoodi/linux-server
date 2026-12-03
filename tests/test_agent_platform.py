@@ -15,7 +15,8 @@ sys.path.insert(0, str(PANEL_DIR))
 
 import app as panel_app
 from agent_platform.database import AgentPlatformDatabase, resolve_database_path
-from agent_platform.inference import ModelLifecycleManager, VISION_MODEL
+from agent_platform.inference import ModelLifecycleManager, PRIMARY_MODEL, VISION_MODEL
+from agent_platform.providers import OllamaProvider, OllamaRequestControl
 
 
 class AgentPlatformTests(unittest.TestCase):
@@ -473,6 +474,153 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertEqual(response.json["answer"], "Text reply")
         lifecycle.primary_chat.assert_called_once()
         lifecycle.multimodal_chat.assert_not_called()
+
+    def test_agent_streaming_message_emits_deltas_and_persists_the_reply(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.return_value = iter(["Hello", " there"])
+        client = self._create_agent_client(lifecycle)
+        agent = client.post("/api/agents/registry", json={"name": "Streaming Agent"}).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Streaming discussion"},
+        ).json["session"]
+
+        response = client.post(
+            f"/api/agents/sessions/{session['id']}/messages",
+            json={"content": "Hi", "stream": True},
+            headers={"X-Agent-Request-Id": "stream-test-1"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/event-stream", response.content_type)
+        events = [
+            json.loads(line[6:])
+            for line in response.get_data(as_text=True).splitlines()
+            if line.startswith("data: {")
+        ]
+        self.assertEqual([event["delta"] for event in events if "delta" in event], ["Hello", " there"])
+        saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
+        self.assertEqual([message["role"] for message in saved], ["user", "assistant"])
+        self.assertEqual(saved[-1]["content"], "Hello there")
+
+    def test_agent_streaming_regeneration_replaces_reply_without_duplicating_user_message(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat.return_value = "First response"
+        lifecycle.primary_chat_stream.return_value = iter(["Regenerated response"])
+        client = self._create_agent_client(lifecycle)
+        agent = client.post("/api/agents/registry", json={"name": "Regeneration Agent"}).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Regeneration discussion"},
+        ).json["session"]
+        initial = client.post(
+            f"/api/agents/sessions/{session['id']}/messages",
+            json={"content": "Answer this"},
+        )
+        self.assertEqual(initial.status_code, 200)
+
+        regenerated = client.post(
+            f"/api/agents/sessions/{session['id']}/messages",
+            json={"regenerate": True, "stream": True},
+            headers={"X-Agent-Request-Id": "stream-test-2"},
+        )
+
+        self.assertEqual(regenerated.status_code, 200)
+        regenerated.get_data(as_text=True)
+        saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
+        self.assertEqual([message["role"] for message in saved], ["user", "assistant"])
+        self.assertEqual(saved[-1]["content"], "Regenerated response")
+
+    def test_agent_streaming_request_can_be_stopped_after_a_partial_reply(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.return_value = iter(["Partial"])
+        client = self._create_agent_client(lifecycle)
+        agent = client.post("/api/agents/registry", json={"name": "Stoppable Agent"}).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Stop discussion"},
+        ).json["session"]
+
+        response = client.post(
+            f"/api/agents/sessions/{session['id']}/messages",
+            json={"content": "Stop this", "stream": True},
+            headers={"X-Agent-Request-Id": "stream-test-3"},
+            buffered=False,
+        )
+        stopped = client.post(
+            f"/api/agents/sessions/{session['id']}/stop",
+            json={"request_id": "stream-test-3"},
+        )
+
+        self.assertEqual(stopped.status_code, 200)
+        self.assertTrue(stopped.json["stopped"])
+        lifecycle.primary_chat_stream.assert_called_once()
+        response.close()
+        saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
+        self.assertEqual(saved[-1]["content"], "Partial")
+
+    def test_primary_chat_stream_uses_the_primary_model_and_context(self):
+        provider = Mock()
+        provider.chat_stream.return_value = iter(["streamed"])
+        manager = ModelLifecycleManager(provider=provider)
+        messages = [{"role": "user", "content": "Hello"}]
+
+        result = list(manager.primary_chat_stream(messages))
+
+        self.assertEqual(result, ["streamed"])
+        provider.chat_stream.assert_called_once_with(
+            PRIMARY_MODEL,
+            messages,
+            {"num_ctx": 16384, "keep_alive": -1},
+            request_control=None,
+        )
+
+    def test_ollama_provider_streams_content_deltas(self):
+        response = Mock()
+        response.iter_lines.return_value = [
+            b'{"message":{"content":"Hello"},"done":false}',
+            b'{"message":{"content":" there"},"done":false}',
+            b'{"done":true}',
+        ]
+
+        with patch("agent_platform.providers.requests.post", return_value=response):
+            chunks = list(OllamaProvider().chat_stream(
+                "test-model",
+                [{"role": "user", "content": "Hi"}],
+            ))
+
+        self.assertEqual(chunks, ["Hello", " there"])
+        response.close.assert_called_once()
+
+    def test_ollama_provider_stops_reading_when_request_is_cancelled(self):
+        response = Mock()
+        response.iter_lines.return_value = [
+            b'{"message":{"content":"Partial"},"done":false}',
+            b'{"message":{"content":"Ignored"},"done":false}',
+        ]
+        control = OllamaRequestControl()
+
+        with patch("agent_platform.providers.requests.post", return_value=response):
+            stream = OllamaProvider().chat_stream(
+                "test-model",
+                [{"role": "user", "content": "Hi"}],
+                request_control=control,
+            )
+            self.assertEqual(next(stream), "Partial")
+            control.stop()
+            self.assertEqual(list(stream), [])
+
+        response.close.assert_called()
+
+    def test_agent_composer_matches_assistant_chat_controls(self):
+        page = self.client.get("/").get_data(as_text=True)
+
+        self.assertIn('id="agent-activity"', page)
+        self.assertIn('id="agent-file-suggestions"', page)
+        self.assertIn("onAgentSendClick()", page)
+        self.assertIn("stopAgentGeneration()", page)
+        self.assertIn("regenerateAgentMessage(index)", page)
+        self.assertIn("queueAgentFileSearch()", page)
 
     def test_multimodal_inference_uses_the_configured_vision_model(self):
         provider = Mock()
