@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 import stat
 import sys
 import tempfile
@@ -143,6 +144,125 @@ class AgentPlatformTests(unittest.TestCase):
             404,
         )
 
+    def test_agent_skills_are_stored_and_updateable(self):
+        skill = {
+            "name": "Research",
+            "instructions": "Compare sources and summarize the evidence.",
+        }
+        created = self.client.post(
+            "/api/agents/registry",
+            json={"name": "Research Agent", "skills": [skill]},
+        )
+        self.assertEqual(created.status_code, 201)
+        agent_id = created.json["agent"]["id"]
+        self.assertEqual(json.loads(created.json["agent"]["skills"]), [skill])
+
+        updated_skill = {
+            "name": "Writing",
+            "instructions": "Use concise, plain-language prose.",
+        }
+        updated = self.client.put(
+            f"/api/agents/registry/{agent_id}",
+            json={"skills": [updated_skill]},
+        )
+
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(json.loads(updated.json["agent"]["skills"]), [updated_skill])
+
+    def test_agent_skills_reject_invalid_entries(self):
+        response = self.client.post(
+            "/api/agents/registry",
+            json={
+                "name": "Invalid Skills Agent",
+                "skills": [{"name": "Research", "instructions": ""}],
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("skill", response.json["error"].lower())
+
+    def test_agent_skills_reject_too_many_and_duplicate_skills(self):
+        skill = {"name": "Research", "instructions": "Compare sources."}
+        too_many = self.client.post(
+            "/api/agents/registry",
+            json={"name": "Too Many Skills", "skills": [skill] * 11},
+        )
+        duplicate = self.client.post(
+            "/api/agents/registry",
+            json={
+                "name": "Duplicate Skills",
+                "skills": [
+                    skill,
+                    {"name": "research", "instructions": "Use another approach."},
+                ],
+            },
+        )
+
+        self.assertEqual(too_many.status_code, 400)
+        self.assertEqual(duplicate.status_code, 400)
+
+    def test_agent_skills_reject_invalid_updates_without_changing_saved_skills(self):
+        skill = {"name": "Research", "instructions": "Compare sources."}
+        agent = self.client.post(
+            "/api/agents/registry",
+            json={"name": "Research Agent", "skills": [skill]},
+        ).json["agent"]
+
+        response = self.client.put(
+            f"/api/agents/registry/{agent['id']}",
+            json={"skills": "not a list"},
+        )
+        current = self.client.get(f"/api/agents/registry/{agent['id']}").json["agent"]
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(current["skills"]), [skill])
+
+    def test_agent_skills_are_included_as_limited_prompt_guidance(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat.return_value = "A concise comparison."
+        client = self._create_agent_client(lifecycle)
+        skill = {
+            "name": "Research",
+            "instructions": "Compare sources and summarize the evidence.",
+        }
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Research Agent", "skills": [skill]},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Research session"},
+        ).json["session"]
+
+        response = client.post(
+            f"/api/agents/sessions/{session['id']}/messages",
+            json={"content": "Compare these sources."},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        system_message = lifecycle.primary_chat.call_args.args[0][0]
+        self.assertEqual(system_message["role"], "system")
+        self.assertIn("Research", system_message["content"])
+        self.assertIn(skill["instructions"], system_message["content"])
+        self.assertIn("do not grant tools or permissions", system_message["content"])
+
+    def test_migration_adds_skills_to_existing_agents_table(self):
+        database_path = Path(self.temporary_directory.name) / "legacy-agents.db"
+        connection = sqlite3.connect(database_path)
+        connection.execute("CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT NOT NULL)")
+        connection.close()
+
+        AgentPlatformDatabase(database_path).migrate()
+
+        connection = sqlite3.connect(database_path)
+        try:
+            columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(agents)")
+            }
+        finally:
+            connection.close()
+        self.assertIn("skills", columns)
+
     def test_unknown_capability_is_rejected(self):
         response = self.client.post(
             "/api/agents/registry",
@@ -181,6 +301,9 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertIn('id="agent-new-chat"', page)
         self.assertNotIn('id="agent-session-name"', page)
         self.assertNotIn('id="agent-session-create"', page)
+        self.assertIn('id="agent-skills"', page)
+        self.assertIn('id="agent-skill-add"', page)
+        self.assertIn("Prompt guidance only", page)
 
     def test_agent_model_suggestions_use_installed_ollama_models(self):
         lifecycle = Mock()

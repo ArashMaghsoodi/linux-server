@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS agents (
     context_configuration TEXT NOT NULL DEFAULT '{}',
     capabilities TEXT NOT NULL DEFAULT '[]',
     allowed_tools TEXT NOT NULL DEFAULT '[]',
+    skills TEXT NOT NULL DEFAULT '[]',
     memory_settings TEXT NOT NULL DEFAULT '{}',
     autonomy_level TEXT NOT NULL DEFAULT 'bounded',
     approval_policy TEXT NOT NULL DEFAULT '{}',
@@ -180,6 +181,14 @@ class AgentPlatformDatabase:
         connection = self.connect()
         try:
             connection.executescript(SCHEMA)
+            columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(agents)").fetchall()
+            }
+            if "skills" not in columns:
+                connection.execute(
+                    "ALTER TABLE agents ADD COLUMN skills TEXT NOT NULL DEFAULT '[]'"
+                )
         finally:
             connection.close()
 

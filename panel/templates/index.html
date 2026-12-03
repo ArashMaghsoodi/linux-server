@@ -238,6 +238,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-model-combo { flex:1; min-width:0; }
 .agent-model-combo .field { width:100%; }
 .agent-model-add .field { flex:1; min-width:0; }
+.agent-skill-list { display:flex; flex-direction:column; gap:7px; max-height:300px; overflow:auto; }
+.agent-skill-item { padding:7px; border:1px solid var(--line); background:#101619; }
+.agent-skill-item summary { overflow:hidden; color:var(--text-2); cursor:pointer; text-overflow:ellipsis; white-space:nowrap; }
+.agent-skill-editor { display:flex; flex-direction:column; gap:7px; margin-top:8px; }
+.agent-skill-remove { align-self:flex-end; }
+.agent-skill-hint { color:#748184; font-size:10px; line-height:1.4; }
 .agent-list { margin-top:10px; display:grid; gap:5px; }
 .agent-card { width:100%; border:1px solid var(--line); border-radius:5px; background:var(--surface-2); color:var(--text); padding:9px; text-align:left; cursor:pointer; }
 .agent-card.active { border-color:#365c58; background:#162522; }
@@ -909,6 +915,12 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
                   <label class="field-group"><span class="field-label">Name</span><input class="field" id="agent-edit-name"></label>
                   <label class="field-group"><span class="field-label">System prompt</span><textarea class="field" id="agent-edit-prompt" rows="7"></textarea></label>
                   <div class="field-group">
+                    <span class="field-label">Skills</span>
+                    <div class="agent-skill-list" id="agent-skills"></div>
+                    <button class="btn btn-compact" id="agent-skill-add" type="button"><span data-lucide="plus"></span><span>Add skill</span></button>
+                    <span class="agent-skill-hint">Prompt guidance only. Skills cannot enable tools or permissions.</span>
+                  </div>
+                  <div class="field-group">
                     <span class="field-label">Models</span>
                     <div aria-label="Selected models" class="agent-model-capsules" id="agent-model-capsules"></div>
                     <div class="agent-model-add">
@@ -1165,6 +1177,7 @@ const state = {
         modelsLoading: false,
         modelActive: -1,
         modelParameters: {},
+        skills: [],
         attachments: [],
     },
     assistant: {
@@ -4735,6 +4748,73 @@ function renderAgentList() {
     }));
 }
 
+function renderAgentSkills() {
+    const container = $('agent-skills');
+    container.replaceChildren(...state.agents.skills.map((skill, index) => {
+        const details = h('details', { class: 'agent-skill-item', open: true });
+        const summary = h('summary', { text: skill.name || `Skill ${index + 1}` });
+        const editor = h('div', { class: 'agent-skill-editor' });
+        const nameLabel = h('label', { class: 'field-group' });
+        const nameInput = h('input', {
+            class: 'field',
+            maxlength: '80',
+            placeholder: 'For example, Research',
+            type: 'text',
+        });
+        nameInput.value = skill.name;
+        nameInput.addEventListener('input', () => {
+            skill.name = nameInput.value;
+            summary.textContent = skill.name.trim() || `Skill ${index + 1}`;
+        });
+        nameLabel.append(h('span', { class: 'field-label', text: 'Skill name' }), nameInput);
+        const instructionsLabel = h('label', { class: 'field-group' });
+        const instructionsInput = h('textarea', {
+            class: 'field',
+            maxlength: '4000',
+            placeholder: 'Describe the guidance this skill provides.',
+            rows: '4',
+        });
+        instructionsInput.value = skill.instructions;
+        instructionsInput.addEventListener('input', () => {
+            skill.instructions = instructionsInput.value;
+        });
+        instructionsLabel.append(
+            h('span', { class: 'field-label', text: 'Instructions' }),
+            instructionsInput,
+        );
+        editor.append(
+            nameLabel,
+            instructionsLabel,
+            h('button', {
+                class: 'btn btn-compact agent-skill-remove',
+                type: 'button',
+                text: 'Remove skill',
+                'aria-label': `Remove skill ${skill.name || index + 1}`,
+                onclick: () => {
+                    state.agents.skills.splice(index, 1);
+                    renderAgentSkills();
+                },
+            }),
+        );
+        details.append(summary, editor);
+        return details;
+    }));
+    if (!state.agents.skills.length) {
+        container.append(h('span', { class: 'log-meta', text: 'No skills assigned.' }));
+    }
+}
+
+function addAgentSkill() {
+    if (state.agents.skills.length >= 10) {
+        showToast('An agent can have at most 10 skills.', 'error');
+        return;
+    }
+    state.agents.skills.push({ name: '', instructions: '' });
+    renderAgentSkills();
+    const nameInputs = $('agent-skills').querySelectorAll('.agent-skill-item input');
+    nameInputs[nameInputs.length - 1]?.focus();
+}
+
 async function selectAgent(agentId) {
     state.agents.selectedId = agentId;
     state.agents.sessionId = '';
@@ -4753,6 +4833,13 @@ async function selectAgent(agentId) {
         $('agent-model').textContent = `${agent.provider} / ${agent.model}`;
         $('agent-edit-name').value = agent.name;
         $('agent-edit-prompt').value = agent.system_prompt || '';
+        const skills = JSON.parse(agent.skills || '[]');
+        if (!Array.isArray(skills) || skills.some(skill =>
+            !skill || typeof skill.name !== 'string' || typeof skill.instructions !== 'string')) {
+            throw new Error('Agent skill settings are invalid.');
+        }
+        state.agents.skills = skills;
+        renderAgentSkills();
         try {
             state.agents.modelParameters = JSON.parse(agent.model_parameters || '{}');
         } catch (error) {
@@ -4830,6 +4917,7 @@ async function createAgent() {
             name: name.trim(),
             system_prompt: 'You are a configurable personal AI agent.',
             capabilities: ['reasoning', 'memory'],
+            skills: [],
         }), 'Could not create agent');
         await openAgentsTab();
         showToast('Agent created.');
@@ -4844,6 +4932,7 @@ async function saveAgentSettings() {
         await apiJson(`/api/agents/registry/${encodeURIComponent(state.agents.selectedId)}`, jsonOptions('PUT', {
             name: $('agent-edit-name').value.trim(),
             system_prompt: $('agent-edit-prompt').value,
+            skills: state.agents.skills,
             model: state.agents.models[0] || 'qwen3.5:2b',
             model_parameters: {
                 ...state.agents.modelParameters,
@@ -5333,6 +5422,7 @@ function bindEvents() {
     $('agent-search').addEventListener('input', renderAgentList);
     $('agent-save').addEventListener('click', saveAgentSettings);
     $('agent-delete').addEventListener('click', deleteAgent);
+    $('agent-skill-add').addEventListener('click', addAgentSkill);
     $('agent-new-chat').addEventListener('click', startNewAgentChat);
     $('agent-sidebar-toggle').addEventListener('click', () => toggleAgentPanel('sidebar'));
     $('agent-settings-toggle').addEventListener('click', () => toggleAgentPanel('settings'));
