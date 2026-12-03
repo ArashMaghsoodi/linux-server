@@ -1431,12 +1431,14 @@ class BotRegistryApiTests(unittest.TestCase):
             "synthetic-telegram-token",
         )
 
-    def test_logs_endpoint_reads_the_three_named_service_logs(self):
+    def test_logs_endpoint_reads_the_four_named_service_logs(self):
         service_logs = {
             "panel": "Management Panel started\n",
             "hermes": "Hermes Gateway ready\n",
             "status-bot": "Status Bot polling\n",
+            "ollama": "Ollama server ready\n",
         }
+        self.assertEqual(panel_app.SERVICE_LOG_PATHS["ollama"], "/tmp/ollama.log")
         log_paths = {}
         for key, content in service_logs.items():
             log_path = self.root / f"{key}.log"
@@ -1521,13 +1523,15 @@ class BotRegistryApiTests(unittest.TestCase):
         self.assertEqual(len(requests), 1)
         self.assertIn("chat_id=123456789", requests[0].data.decode("utf-8"))
 
-    def test_logs_selector_starts_with_the_three_service_options(self):
+    def test_logs_selector_starts_with_the_four_service_options(self):
         response = self.client.get("/")
         page = response.get_data(as_text=True)
 
         self.assertIn('<option value="panel">Management Panel</option>', page)
         self.assertIn('<option value="hermes">Hermes Gateway</option>', page)
         self.assertIn('<option value="status-bot">Status Bot</option>', page)
+        self.assertIn('<option value="ollama">Ollama</option>', page)
+        self.assertIn("? ['panel', 'ollama', 'hermes', 'status-bot']", page)
         self.assertNotIn('<option value="server-secrets">Server Secrets</option>', page)
 
     def test_add_bot_route_starts_background_install(self):

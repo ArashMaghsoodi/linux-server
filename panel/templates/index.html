@@ -828,7 +828,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
             <button class="tab-btn" data-tab="terminal" type="button"><span class="tab-icon">05</span><span class="tab-span">Terminal</span></button>
             <button class="tab-btn" data-tab="agents" type="button"><span class="tab-icon">06</span><span class="tab-span">Agents</span></button>
           </div>
-          <div class="console-right" id="bot-select-wrapper"><select class="bot-select field" id="bot-select"><option value="panel">Management Panel</option><option value="hermes">Hermes Gateway</option><option value="status-bot">Status Bot</option></select></div>
+          <div class="console-right" id="bot-select-wrapper"><select class="bot-select field" id="bot-select"><option value="panel">Management Panel</option><option value="ollama">Ollama</option><option value="hermes">Hermes Gateway</option><option value="status-bot">Status Bot</option></select></div>
         </div>
 
         <div id="tab-logs">
@@ -2443,7 +2443,7 @@ async function refreshStatus() {
 /* 5. Console tabs ----------------------------------------------------------- */
 function getBotTargets() {
     const serviceTargets = state.tab === 'logs'
-        ? ['panel', 'hermes', 'status-bot']
+        ? ['panel', 'ollama', 'hermes', 'status-bot']
         : ['server-secrets'];
     return [...new Set([...serviceTargets, ...Object.keys(state.bots || {})])];
 }
@@ -2455,6 +2455,7 @@ function syncBotSelectOptions() {
     const currentValue = select.value || targets[0];
     const serviceLabels = {
         panel: 'Management Panel',
+        ollama: 'Ollama',
         hermes: 'Hermes Gateway',
         'status-bot': 'Status Bot'
     };

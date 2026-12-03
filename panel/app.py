@@ -109,6 +109,7 @@ SERVER_SECRET_KEYS = [
 STATUS_BOT_LOG_PATH = "/tmp/status-bot.log"
 SERVICE_LOG_PATHS = {
     "panel": "/tmp/panel.log",
+    "ollama": "/tmp/ollama.log",
     "hermes": "/tmp/hermes.log",
     "status-bot": STATUS_BOT_LOG_PATH,
     "9router": "/tmp/9router.log",
