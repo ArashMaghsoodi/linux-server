@@ -210,25 +210,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 /* Agents workspace */
 .agent-workspace {
-  --agent-sidebar-width:220px; --agent-settings-width:260px;
-  min-height:560px; display:grid; grid-template-columns:var(--agent-sidebar-width) minmax(0,1fr) var(--agent-settings-width);
+  --agent-sidebar-width:220px;
+  min-height:560px; display:grid; grid-template-columns:var(--agent-sidebar-width) minmax(0,1fr);
   border:1px solid var(--line); background:var(--surface);
 }
 .agent-workspace.sidebar-collapsed { --agent-sidebar-width:46px; }
-.agent-workspace.settings-collapsed { --agent-settings-width:46px; }
-.agent-sidebar,.agent-settings { min-width:0; padding:10px; border-right:1px solid var(--line); overflow:hidden; }
+.agent-sidebar { min-width:0; padding:10px; border-right:1px solid var(--line); overflow:hidden; }
 .agent-sidebar { display:flex; flex-direction:column; }
-.agent-settings { border-right:0; border-left:1px solid var(--line); }
 .agent-panel-header { min-height:32px; display:flex; align-items:center; justify-content:space-between; gap:6px; }
 .agent-panel-title { min-width:0; white-space:nowrap; }
 .agent-panel-toggle { width:30px; min-width:30px; padding:4px; }
-.agent-sidebar-content,.agent-settings-content { min-width:0; min-height:0; }
+.agent-sidebar-content { min-width:0; min-height:0; }
 .agent-sidebar-content { overflow:auto; }
-.agent-settings-content { display:flex; flex-direction:column; gap:10px; margin-top:10px; }
-.agent-sidebar.is-collapsed,.agent-settings.is-collapsed { padding:8px; }
-.agent-sidebar.is-collapsed .agent-sidebar-content,.agent-settings.is-collapsed .agent-settings-content,
-.agent-sidebar.is-collapsed .agent-panel-title,.agent-settings.is-collapsed .agent-panel-title { display:none; }
-.agent-sidebar.is-collapsed .agent-panel-header,.agent-settings.is-collapsed .agent-panel-header { justify-content:center; }
+.agent-sidebar.is-collapsed { padding:8px; }
+.agent-sidebar.is-collapsed .agent-sidebar-content,.agent-sidebar.is-collapsed .agent-panel-title { display:none; }
+.agent-sidebar.is-collapsed .agent-panel-header { justify-content:center; }
 .agent-model-capsules { display:flex; flex-wrap:wrap; gap:6px; min-height:0; }
 .agent-model-capsule { max-width:100%; display:inline-flex; align-items:center; gap:6px; min-width:0; padding:4px 5px 4px 8px; border:1px solid #365c58; border-radius:999px; background:#162522; color:#b9e5d7; font-size:11px; }
 .agent-model-capsule-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -244,10 +240,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-skill-editor { display:flex; flex-direction:column; gap:7px; margin-top:8px; }
 .agent-skill-remove { align-self:flex-end; }
 .agent-skill-hint { color:#748184; font-size:10px; line-height:1.4; }
-.agent-list { margin-top:10px; display:grid; gap:5px; }
-.agent-card { width:100%; border:1px solid var(--line); border-radius:5px; background:var(--surface-2); color:var(--text); padding:9px; text-align:left; cursor:pointer; }
+.agent-list { min-width:0; margin-top:10px; display:grid; gap:5px; }
+.agent-tree-item,.agent-card { min-width:0; }
+.agent-card { width:100%; display:flex; align-items:center; gap:4px; padding:4px; border:1px solid var(--line); border-radius:5px; background:var(--surface-2); color:var(--text); }
 .agent-card.active { border-color:#365c58; background:#162522; }
-.agent-card small { display:block; margin-top:4px; color:var(--text-3); }
+.agent-card-select { min-width:0; flex:1; padding:5px; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; }
+.agent-card-select strong,.agent-card-select small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-card-select small { margin-top:4px; color:var(--text-3); }
+.agent-card-settings { width:30px; height:30px; flex:0 0 30px; display:grid; place-items:center; padding:0; border:0; border-radius:4px; background:transparent; color:var(--text-3); cursor:pointer; }
+.agent-card-settings:hover { background:#25312f; color:var(--accent-2); }
+.agent-settings-dialog { width:min(520px,calc(100vw - 32px)); max-height:min(86vh,760px); padding:0; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--text); overflow:hidden; }
+.agent-settings-dialog::backdrop { background:rgba(4,7,8,.72); }
+.agent-settings-form { display:flex; flex-direction:column; max-height:min(86vh,760px); }
+.agent-settings-dialog-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:16px 18px; border-bottom:1px solid var(--line); }
+.agent-settings-dialog-header h2 { margin:3px 0 0; font-size:17px; font-weight:650; letter-spacing:-.02em; }
+.agent-settings-description { margin:5px 0 0; color:var(--text-3); font-size:11px; line-height:1.5; }
+.agent-settings-content { min-width:0; min-height:0; display:flex; flex-direction:column; gap:12px; padding:16px 18px; overflow-y:auto; }
+.agent-settings-dialog-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 18px; border-top:1px solid var(--line); }
+.agent-settings-dialog-actions-end { display:flex; justify-content:flex-end; gap:8px; }
 .agent-session-list { display:grid; gap:3px; margin:7px 0 0 8px; padding-left:8px; border-left:1px solid var(--line); }
 .agent-session-button { width:100%; border:0; border-radius:4px; background:transparent; color:var(--text-2); padding:7px 8px; text-align:left; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .agent-session-button:hover { background:var(--surface-2); color:var(--text); }
@@ -266,12 +276,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-message-attachment-file { display:inline-flex; align-items:center; gap:5px; padding:4px 7px; border:1px solid var(--line); border-radius:4px; color:var(--text-2); font-size:10px; }
 .agent-main .assistant-composer { border-top:1px solid var(--line); padding:10px; display:grid; gap:8px; }
 @media (max-width:980px) {
-  .agent-workspace { --agent-sidebar-width:180px; --agent-settings-width:220px; }
+  .agent-workspace { --agent-sidebar-width:180px; }
 }
 @media (max-width:760px) {
   .agent-workspace { grid-template-columns:1fr; }
   .agent-sidebar { border-right:0; border-bottom:1px solid var(--line); }
-  .agent-sidebar.is-collapsed,.agent-settings.is-collapsed { height:48px; }
+  .agent-sidebar.is-collapsed { height:48px; }
   .agent-list { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
   .agent-session-list { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
   .agent-main { min-height:520px; }
@@ -908,35 +918,6 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
                   </div>
                 </div>
               </main>
-              <aside class="agent-settings" id="agent-settings">
-                <div class="agent-panel-header">
-                  <div class="section-kicker agent-panel-title">Selected agent</div>
-                  <button aria-controls="agent-settings-content" aria-expanded="true" aria-label="Collapse agent settings" class="btn btn-compact agent-panel-toggle" id="agent-settings-toggle" title="Collapse agent settings" type="button"><span data-lucide="chevronRight"></span></button>
-                </div>
-                <div class="agent-settings-content" id="agent-settings-content">
-                  <label class="field-group"><span class="field-label">Name</span><input class="field" id="agent-edit-name"></label>
-                  <label class="field-group"><span class="field-label">System prompt</span><textarea class="field" id="agent-edit-prompt" rows="7"></textarea></label>
-                  <div class="field-group">
-                    <span class="field-label">Skills</span>
-                    <div class="agent-skill-list" id="agent-skills"></div>
-                    <button class="btn btn-compact" id="agent-skill-add" type="button"><span data-lucide="plus"></span><span>Add skill</span></button>
-                    <span class="agent-skill-hint">Prompt guidance only. Skills cannot enable tools or permissions.</span>
-                  </div>
-                  <div class="field-group">
-                    <span class="field-label">Models</span>
-                    <div aria-label="Selected models" class="agent-model-capsules" id="agent-model-capsules"></div>
-                    <div class="agent-model-add">
-                      <div class="agent-model-combo" id="agent-model-combo">
-                        <input aria-autocomplete="list" aria-controls="agent-model-list" aria-expanded="false" aria-label="Add model ID" autocomplete="off" class="field" id="agent-model-input" placeholder="Model ID" role="combobox" spellcheck="false" type="text">
-                        <div aria-label="Downloaded models" class="model-combo-list" hidden id="agent-model-list" role="listbox"></div>
-                      </div>
-                      <button aria-label="Add model" class="btn btn-compact" id="agent-model-add" type="button"><span data-lucide="plus"></span></button>
-                    </div>
-                  </div>
-                  <button class="btn btn-start" id="agent-save" type="button">Save settings</button>
-                  <button class="btn btn-delete" id="agent-delete" type="button">Delete agent</button>
-                </div>
-              </aside>
             </div>
           </div>
         </div>
@@ -961,6 +942,47 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
 <dialog aria-label="Image preview" class="assistant-image-preview-dialog" id="assistant-image-preview-dialog">
 <button aria-label="Close image preview" class="assistant-image-preview-close" id="assistant-image-preview-close" type="button"><span data-lucide="x"></span></button>
 <img alt="Full-size attached image" id="assistant-image-preview">
+</dialog>
+
+<dialog aria-describedby="agent-settings-description" aria-labelledby="agent-settings-title" class="agent-settings-dialog" id="agent-settings-dialog">
+<form class="agent-settings-form" id="agent-settings-form">
+  <header class="agent-settings-dialog-header">
+    <div>
+      <p class="section-kicker">Personal agent</p>
+      <h2 id="agent-settings-title">Agent Settings</h2>
+      <p class="agent-settings-description" id="agent-settings-description">Configure this agent's name, instructions, skills, and models.</p>
+    </div>
+    <button aria-label="Close Agent Settings" class="btn btn-compact" id="agent-settings-close" type="button"><span data-lucide="x"></span></button>
+  </header>
+  <div class="agent-settings-content" id="agent-settings-content">
+    <label class="field-group"><span class="field-label">Name</span><input autofocus class="field" id="agent-edit-name"></label>
+    <label class="field-group"><span class="field-label">System prompt</span><textarea class="field" id="agent-edit-prompt" rows="7"></textarea></label>
+    <div class="field-group">
+      <span class="field-label">Skills</span>
+      <div class="agent-skill-list" id="agent-skills"></div>
+      <button class="btn btn-compact" id="agent-skill-add" type="button"><span data-lucide="plus"></span><span>Add skill</span></button>
+      <span class="agent-skill-hint">Prompt guidance only. Skills cannot enable tools or permissions.</span>
+    </div>
+    <div class="field-group">
+      <span class="field-label">Models</span>
+      <div aria-label="Selected models" class="agent-model-capsules" id="agent-model-capsules"></div>
+      <div class="agent-model-add">
+        <div class="agent-model-combo" id="agent-model-combo">
+          <input aria-autocomplete="list" aria-controls="agent-model-list" aria-expanded="false" aria-label="Add model ID" autocomplete="off" class="field" id="agent-model-input" placeholder="Model ID" role="combobox" spellcheck="false" type="text">
+          <div aria-label="Downloaded models" class="model-combo-list" hidden id="agent-model-list" role="listbox"></div>
+        </div>
+        <button aria-label="Add model" class="btn btn-compact" id="agent-model-add" type="button"><span data-lucide="plus"></span></button>
+      </div>
+    </div>
+  </div>
+  <div class="agent-settings-dialog-actions">
+    <button class="btn btn-delete" id="agent-delete" type="button">Delete agent</button>
+    <div class="agent-settings-dialog-actions-end">
+      <button class="btn" id="agent-settings-cancel" type="button">Cancel</button>
+      <button class="btn btn-start" id="agent-save" type="submit">Save settings</button>
+    </div>
+  </div>
+</form>
 </dialog>
 
 <dialog aria-labelledby="bot-icon-title" class="bot-icon-dialog" id="bot-icon-dialog">
@@ -1101,7 +1123,7 @@ const ICON_PATHS = {
     send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
     sendHorizontal: '<path d="m3 3 3 9-3 9 19-9Z"/><path d="M6 12h16"/>',
     server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
-    settings: '<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/>',
+    settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
     shoppingCart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L22 7H5"/>',
     slidersHorizontal: '<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>',
     square: '<rect width="14" height="14" x="5" y="5" rx="2"/>',
@@ -1169,6 +1191,7 @@ const state = {
     terminal: { instance: null, fitAddon: null, socket: null, connecting: false },
     agents: {
         selectedId: '',
+        settingsAgentId: '',
         sessionId: '',
         newChat: false,
         agents: [],
@@ -4954,14 +4977,26 @@ function renderAgentList() {
     });
     list.replaceChildren(...visibleAgents.flatMap(agent => {
         const card = h('div', { class: 'agent-tree-item' });
-            const button = h('button', {
-                type: 'button',
-                class: `agent-card${agent.id === state.agents.selectedId ? ' active' : ''}`,
-                onclick: () => selectAgent(agent.id),
-            });
-            button.append(h('strong', { text: agent.name }));
-            button.append(h('small', { text: `${agent.provider} · ${agent.model}` }));
-        card.append(button);
+        const isSelected = agent.id === state.agents.selectedId;
+        const agentCard = h('div', { class: `agent-card${isSelected ? ' active' : ''}` });
+        const selectButton = h('button', {
+            type: 'button',
+            class: 'agent-card-select',
+            'aria-pressed': String(isSelected),
+            onclick: () => selectAgent(agent.id),
+        });
+        selectButton.append(h('strong', { text: agent.name }));
+        selectButton.append(h('small', { text: `${agent.provider} · ${agent.model}` }));
+        agentCard.append(selectButton);
+        agentCard.append(h('button', {
+            type: 'button',
+            class: 'agent-card-settings',
+            title: `Settings for ${agent.name}`,
+            'aria-label': `Settings for ${agent.name}`,
+            html: ICONS.settings,
+            onclick: () => void openAgentSettings(agent.id),
+        }));
+        card.append(agentCard);
         if (agent.id === state.agents.selectedId) {
             const sessions = state.agents.sessions.filter(session =>
                 !query || session.name.toLowerCase().includes(query)
@@ -5052,6 +5087,44 @@ function addAgentSkill() {
     nameInputs[nameInputs.length - 1]?.focus();
 }
 
+function populateAgentSettings(agent) {
+    $('agent-edit-name').value = agent.name;
+    $('agent-edit-prompt').value = agent.system_prompt || '';
+    const skills = JSON.parse(agent.skills || '[]');
+    if (!Array.isArray(skills) || skills.some(skill =>
+        !skill || typeof skill.name !== 'string' || typeof skill.instructions !== 'string')) {
+        throw new Error('Agent skill settings are invalid.');
+    }
+    state.agents.skills = skills;
+    renderAgentSkills();
+    try {
+        state.agents.modelParameters = JSON.parse(agent.model_parameters || '{}');
+    } catch (error) {
+        state.agents.modelParameters = {};
+        $('agent-status').textContent = `Could not read model settings: ${error.message}`;
+    }
+    const selectedModels = state.agents.modelParameters.selected_models;
+    state.agents.models = Array.isArray(selectedModels) && selectedModels.length
+        ? [...new Set(selectedModels.filter(model => typeof model === 'string' && model.trim()).map(model => model.trim()))]
+        : [agent.model || 'qwen3.5:2b'];
+    renderAgentModelCapsules();
+}
+
+async function openAgentSettings(agentId) {
+    try {
+        const data = await apiJson(
+            `/api/agents/registry/${encodeURIComponent(agentId)}`,
+            {},
+            'Could not load agent settings',
+        );
+        populateAgentSettings(data.agent);
+        state.agents.settingsAgentId = agentId;
+        $('agent-settings-dialog').showModal();
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
 async function selectAgent(agentId) {
     if (state.agents.request) stopAgentGeneration();
     state.agents.selectedId = agentId;
@@ -5073,26 +5146,7 @@ async function selectAgent(agentId) {
         state.agents.sessions = sessionsData.sessions || [];
         $('agent-name').textContent = agent.name;
         $('agent-model').textContent = `${agent.provider} / ${agent.model}`;
-        $('agent-edit-name').value = agent.name;
-        $('agent-edit-prompt').value = agent.system_prompt || '';
-        const skills = JSON.parse(agent.skills || '[]');
-        if (!Array.isArray(skills) || skills.some(skill =>
-            !skill || typeof skill.name !== 'string' || typeof skill.instructions !== 'string')) {
-            throw new Error('Agent skill settings are invalid.');
-        }
-        state.agents.skills = skills;
-        renderAgentSkills();
-        try {
-            state.agents.modelParameters = JSON.parse(agent.model_parameters || '{}');
-        } catch (error) {
-            state.agents.modelParameters = {};
-            $('agent-status').textContent = `Could not read model settings: ${error.message}`;
-        }
-        const selectedModels = state.agents.modelParameters.selected_models;
-        state.agents.models = Array.isArray(selectedModels) && selectedModels.length
-            ? [...new Set(selectedModels.filter(model => typeof model === 'string' && model.trim()).map(model => model.trim()))]
-            : [agent.model || 'qwen3.5:2b'];
-        renderAgentModelCapsules();
+        populateAgentSettings(agent);
         if (state.agents.sessions.length) {
             await openAgentSession(state.agents.sessions[0].id);
         } else {
@@ -5212,9 +5266,10 @@ async function createAgent() {
 }
 
 async function saveAgentSettings() {
-    if (!state.agents.selectedId) return;
+    const agentId = state.agents.settingsAgentId;
+    if (!agentId) return;
     try {
-        await apiJson(`/api/agents/registry/${encodeURIComponent(state.agents.selectedId)}`, jsonOptions('PUT', {
+        const data = await apiJson(`/api/agents/registry/${encodeURIComponent(agentId)}`, jsonOptions('PUT', {
             name: $('agent-edit-name').value.trim(),
             system_prompt: $('agent-edit-prompt').value,
             skills: state.agents.skills,
@@ -5224,7 +5279,15 @@ async function saveAgentSettings() {
                 selected_models: state.agents.models,
             },
         }), 'Could not save agent');
-        await selectAgent(state.agents.selectedId);
+        const savedAgent = data.agent;
+        state.agents.agents = state.agents.agents.map(agent =>
+            agent.id === agentId ? { ...agent, ...savedAgent } : agent);
+        if (state.agents.selectedId === agentId) {
+            $('agent-name').textContent = savedAgent.name;
+            $('agent-model').textContent = `${savedAgent.provider} / ${savedAgent.model}`;
+        }
+        renderAgentList();
+        $('agent-settings-dialog').close();
         showToast('Agent settings saved.');
     } catch (error) {
         showToast(error.message, 'error');
@@ -5232,12 +5295,20 @@ async function saveAgentSettings() {
 }
 
 async function deleteAgent() {
-    if (!state.agents.selectedId) return;
+    const agentId = state.agents.settingsAgentId;
+    if (!agentId) return;
     if (!confirm('Permanently delete this agent and all of its sessions?')) return;
     try {
-        await apiJson(`/api/agents/registry/${encodeURIComponent(state.agents.selectedId)}`, { method: 'DELETE' }, 'Could not delete agent');
-        state.agents.selectedId = '';
-        await openAgentsTab();
+        await apiJson(`/api/agents/registry/${encodeURIComponent(agentId)}`, { method: 'DELETE' }, 'Could not delete agent');
+        $('agent-settings-dialog').close();
+        if (state.agents.selectedId === agentId) {
+            state.agents.selectedId = '';
+            state.agents.sessionId = '';
+            await openAgentsTab();
+        } else {
+            state.agents.agents = state.agents.agents.filter(agent => agent.id !== agentId);
+            renderAgentList();
+        }
         showToast('Agent deleted.');
     } catch (error) {
         showToast(error.message, 'error');
@@ -5751,21 +5822,18 @@ function removeAgentModel(model) {
     renderAgentModelCapsules();
 }
 
-function toggleAgentPanel(panelName) {
+function toggleAgentSidebar() {
     const workspace = document.querySelector('.agent-workspace');
-    const isSidebar = panelName === 'sidebar';
-    const panel = $(isSidebar ? 'agent-sidebar' : 'agent-settings');
-    const button = $(isSidebar ? 'agent-sidebar-toggle' : 'agent-settings-toggle');
+    const panel = $('agent-sidebar');
+    const button = $('agent-sidebar-toggle');
     const collapsed = !panel.classList.contains('is-collapsed');
     panel.classList.toggle('is-collapsed', collapsed);
-    workspace.classList.toggle(isSidebar ? 'sidebar-collapsed' : 'settings-collapsed', collapsed);
+    workspace.classList.toggle('sidebar-collapsed', collapsed);
     button.setAttribute('aria-expanded', String(!collapsed));
-    const label = `${collapsed ? 'Expand' : 'Collapse'} agent ${isSidebar ? 'sidebar' : 'settings'}`;
+    const label = `${collapsed ? 'Expand' : 'Collapse'} agent sidebar`;
     button.setAttribute('aria-label', label);
     button.title = label;
-    button.innerHTML = collapsed
-        ? (isSidebar ? ICONS.chevronRight : ICONS.chevronLeft)
-        : (isSidebar ? ICONS.chevronLeft : ICONS.chevronRight);
+    button.innerHTML = collapsed ? ICONS.chevronRight : ICONS.chevronLeft;
 }
 
 async function testAgentCapabilities() {
@@ -5937,12 +6005,19 @@ function bindEvents() {
     $('agent-create-btn').addEventListener('click', createAgent);
     $('agent-test-btn').addEventListener('click', testAgentCapabilities);
     $('agent-search').addEventListener('input', renderAgentList);
-    $('agent-save').addEventListener('click', saveAgentSettings);
+    $('agent-settings-form').addEventListener('submit', event => {
+        event.preventDefault();
+        void saveAgentSettings();
+    });
+    $('agent-settings-close').addEventListener('click', () => $('agent-settings-dialog').close());
+    $('agent-settings-cancel').addEventListener('click', () => $('agent-settings-dialog').close());
+    $('agent-settings-dialog').addEventListener('close', () => {
+        state.agents.settingsAgentId = '';
+    });
     $('agent-delete').addEventListener('click', deleteAgent);
     $('agent-skill-add').addEventListener('click', addAgentSkill);
     $('agent-new-chat').addEventListener('click', startNewAgentChat);
-    $('agent-sidebar-toggle').addEventListener('click', () => toggleAgentPanel('sidebar'));
-    $('agent-settings-toggle').addEventListener('click', () => toggleAgentPanel('settings'));
+    $('agent-sidebar-toggle').addEventListener('click', toggleAgentSidebar);
     $('agent-model-add').addEventListener('click', addAgentModel);
     $('agent-model-input').addEventListener('focus', openAgentModelList);
     $('agent-model-input').addEventListener('input', () => {

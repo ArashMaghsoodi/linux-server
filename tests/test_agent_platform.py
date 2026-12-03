@@ -291,13 +291,18 @@ class AgentPlatformTests(unittest.TestCase):
         settings = json.loads(response.json["agent"]["model_parameters"])
         self.assertEqual(settings["selected_models"], ["qwen3.5:2b", "llama3.2:3b"])
 
-    def test_agents_tab_has_collapsible_panels_and_deferred_new_sessions(self):
+    def test_agents_tab_has_collapsible_sidebar_and_agent_settings_dialog(self):
         response = self.client.get("/")
         page = response.get_data(as_text=True)
         self.assertIn('id="agent-sidebar"', page)
-        self.assertIn('id="agent-settings"', page)
         self.assertIn('id="agent-sidebar-toggle"', page)
-        self.assertIn('id="agent-settings-toggle"', page)
+        self.assertNotIn('id="agent-settings"', page)
+        self.assertNotIn('id="agent-settings-toggle"', page)
+        self.assertIn('id="agent-settings-dialog"', page)
+        self.assertIn('id="agent-settings-title"', page)
+        self.assertIn(">Agent Settings<", page)
+        self.assertIn("agent-card-settings", page)
+        self.assertIn("openAgentSettings(agent.id)", page)
         self.assertIn('id="agent-model-capsules"', page)
         self.assertIn('id="agent-new-chat"', page)
         self.assertNotIn('id="agent-session-name"', page)
@@ -345,9 +350,11 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertIn('id="agent-attachments"', page)
         self.assertIn('id="agent-file-input"', page)
         self.assertIn('id="agent-attach-btn"', page)
+        self.assertNotIn('id="agent-capture-screenshot"', page)
         self.assertIn('id="agent-input" role="textbox"', page)
         self.assertIn('id="agent-send" title="Send message"', page)
         self.assertIn("addAgentFiles(files)", page)
+        self.assertNotIn("captureAgentScreenshot()", page)
         self.assertIn("onAgentPaste(event)", page)
 
     def test_agent_messages_forward_and_persist_image_and_document_attachments(self):
