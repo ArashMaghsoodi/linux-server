@@ -1,4 +1,5 @@
 import json
+import os
 import threading
 
 import requests
@@ -36,8 +37,52 @@ class OllamaProvider:
     name = "ollama"
 
     def __init__(self, base_url=None, timeout=120):
-        self.base_url = (base_url or "http://127.0.0.1:11434").rstrip("/")
+        configured_url = base_url or os.environ.get("OLLAMA_HOST") or "127.0.0.1:11434"
+        if "://" not in configured_url:
+            configured_url = f"http://{configured_url}"
+        self.base_url = configured_url.rstrip("/")
         self.timeout = timeout
+        self._thinking_support_cache = {}
+        self._thinking_support_lock = threading.Lock()
+
+    def supports_thinking(self, model):
+        with self._thinking_support_lock:
+            cached = self._thinking_support_cache.get(model)
+        if cached is not None:
+            return cached
+
+        try:
+            response = requests.post(
+                f"{self.base_url}/api/show",
+                json={"model": model},
+                timeout=(3, 10),
+                allow_redirects=False,
+            )
+        except requests.RequestException as error:
+            raise ProviderError(f"Unable to inspect Ollama model thinking support: {error}") from error
+
+        try:
+            if not response.ok:
+                raise ProviderError(
+                    f"Ollama returned HTTP {response.status_code} while inspecting model thinking support"
+                )
+            data = response.json()
+        except ValueError as error:
+            raise ProviderError("Ollama returned invalid model metadata") from error
+        finally:
+            response.close()
+
+        if not isinstance(data, dict):
+            raise ProviderError("Ollama returned unexpected model metadata")
+        thinking = data.get("thinking")
+        values = thinking.get("values") if isinstance(thinking, dict) else None
+        supported = isinstance(values, list) and any(
+            value is True or (isinstance(value, str) and bool(value.strip()))
+            for value in values
+        )
+        with self._thinking_support_lock:
+            self._thinking_support_cache[model] = supported
+        return supported
 
     def chat(self, model, messages, options=None):
         payload = {
@@ -66,7 +111,7 @@ class OllamaProvider:
             raise ProviderError("Ollama returned an unexpected chat response")
         return message["content"]
 
-    def chat_stream(self, model, messages, options=None, request_control=None):
+    def chat_stream(self, model, messages, options=None, request_control=None, include_thinking=False, tools=None):
         request_options = dict(options or {})
         payload = {
             "model": model,
@@ -77,8 +122,12 @@ class OllamaProvider:
         }
         if "num_ctx" not in payload["options"]:
             payload["options"]["num_ctx"] = 16384
+        if tools:
+            payload["tools"] = tools
         if request_control and request_control.cancelled.is_set():
             return
+        if include_thinking and self.supports_thinking(model):
+            payload["think"] = True
         try:
             response = requests.post(
                 f"{self.base_url}/api/chat",
@@ -98,6 +147,7 @@ class OllamaProvider:
             raise ProviderError(f"Ollama returned HTTP {response.status_code}: {detail}")
 
         try:
+            tool_calls = None
             for line in response.iter_lines(decode_unicode=True, chunk_size=1):
                 if request_control and request_control.cancelled.is_set():
                     break
@@ -112,11 +162,22 @@ class OllamaProvider:
                 if isinstance(data, dict) and data.get("error"):
                     raise ProviderError(str(data["error"]))
                 message = data.get("message", {}) if isinstance(data, dict) else {}
+                thinking = message.get("thinking") if isinstance(message, dict) else None
+                if include_thinking and isinstance(thinking, str) and thinking:
+                    yield {"type": "thinking", "delta": thinking}
+                candidate_tool_calls = message.get("tool_calls") if isinstance(message, dict) else None
+                if isinstance(candidate_tool_calls, list) and candidate_tool_calls:
+                    tool_calls = candidate_tool_calls
                 content = message.get("content") if isinstance(message, dict) else None
                 if isinstance(content, str) and content:
-                    yield content
+                    if include_thinking:
+                        yield {"type": "content", "delta": content}
+                    else:
+                        yield content
                 if isinstance(data, dict) and data.get("done"):
                     break
+            if tool_calls and not (request_control and request_control.cancelled.is_set()):
+                yield {"type": "tool_calls", "calls": tool_calls}
         except requests.RequestException as error:
             if not request_control or not request_control.cancelled.is_set():
                 raise ProviderError(f"Ollama stream failed: {error}") from error

@@ -272,6 +272,48 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("unknown", response.json["capabilities"])
 
+    def test_agent_tool_grants_are_deny_by_default_and_allow_only_registered_tools(self):
+        created = self.client.post(
+            "/api/agents/registry",
+            json={"name": "Tool Agent"},
+        )
+        self.assertEqual(created.status_code, 201)
+        agent_id = created.json["agent"]["id"]
+        self.assertEqual(json.loads(created.json["agent"]["allowed_tools"]), [])
+
+        catalog = self.client.get("/api/agents/tools")
+        self.assertEqual(catalog.status_code, 200)
+        self.assertIn("web_search", catalog.json["tools"])
+
+        enabled = self.client.put(
+            f"/api/agents/registry/{agent_id}",
+            json={"allowed_tools": ["web_search"]},
+        )
+        self.assertEqual(enabled.status_code, 200)
+        self.assertEqual(json.loads(enabled.json["agent"]["allowed_tools"]), ["web_search"])
+
+        invalid = self.client.put(
+            f"/api/agents/registry/{agent_id}",
+            json={"allowed_tools": ["unregistered_tool"]},
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+        malformed = self.client.put(
+            f"/api/agents/registry/{agent_id}",
+            json={"allowed_tools": "web_search"},
+        )
+        self.assertEqual(malformed.status_code, 400)
+
+    def test_agent_settings_expose_explicit_tool_grants(self):
+        response = self.client.get("/")
+        page = response.get_data(as_text=True)
+
+        self.assertIn('id="agent-tools"', page)
+        self.assertIn("renderAgentTools", page)
+        self.assertIn("allowed_tools", page)
+        self.assertIn("data.tool_start", page)
+        self.assertIn("data.tool_result", page)
+
     def test_agent_settings_persist_multiple_selected_models(self):
         create_response = self.client.post(
             "/api/agents/registry",
@@ -342,6 +384,23 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertIn('id="agent-model-list"', page)
         self.assertIn("loadAgentModels()", page)
         self.assertIn("onAgentModelKeydown(event)", page)
+
+    def test_ollama_provider_uses_configured_host(self):
+        response = Mock()
+        response.json.return_value = {"models": [{"name": "granite:8b"}]}
+        with patch.dict(os.environ, {"OLLAMA_HOST": "ollama.internal:11434"}):
+            with patch(
+                "agent_platform.providers.requests.get",
+                return_value=response,
+            ) as get_models:
+                models = OllamaProvider().models()
+
+        self.assertEqual(models, {"granite:8b"})
+        get_models.assert_called_once_with(
+            "http://ollama.internal:11434/api/tags",
+            timeout=(3, 10),
+            allow_redirects=False,
+        )
 
     def test_agent_composer_supports_multimodal_attachments(self):
         response = self.client.get("/")
@@ -510,6 +569,185 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertEqual([message["role"] for message in saved], ["user", "assistant"])
         self.assertEqual(saved[-1]["content"], "Hello there")
 
+    def test_agent_streaming_executes_granted_tools_and_returns_results_to_model(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.side_effect = [
+            iter([{
+                "type": "tool_calls",
+                "calls": [{
+                    "type": "function",
+                    "function": {
+                        "name": "web_search",
+                        "arguments": {"query": "safe query", "count": 2},
+                    },
+                }],
+            }]),
+            iter([{"type": "content", "delta": "Here are the sources."}]),
+        ]
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Search Agent", "allowed_tools": ["web_search"]},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Search conversation"},
+        ).json["session"]
+        search_results = [{
+            "title": "Source",
+            "url": "https://example.com/",
+            "snippet": "Useful result",
+        }]
+
+        with patch("agent_platform.blueprint.search_web", return_value=search_results) as search:
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Find a source", "stream": True},
+                headers={"X-Agent-Request-Id": "tool-call-1"},
+                buffered=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        events = [
+            json.loads(line[6:])
+            for line in response.get_data(as_text=True).splitlines()
+            if line.startswith("data: {")
+        ]
+        self.assertTrue(any("tool_start" in event for event in events))
+        search.assert_called_once_with("safe query", count=2)
+        self.assertTrue(any(event.get("tool_result", {}).get("ok") for event in events), events)
+        self.assertEqual([event["delta"] for event in events if "delta" in event], ["Here are the sources."])
+        self.assertEqual(len(lifecycle.primary_chat_stream.call_args_list), 2)
+        tool_messages = [
+            message
+            for message in lifecycle.primary_chat_stream.call_args_list[1].args[0]
+            if message.get("role") == "tool"
+        ]
+        self.assertEqual(tool_messages[0]["tool_name"], "web_search")
+        self.assertIn("https://example.com/", tool_messages[0]["content"])
+        saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
+        self.assertEqual(saved[-1]["content"], "Here are the sources.")
+
+    def test_agent_rejects_ungranted_tool_calls(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.return_value = iter([{
+            "type": "tool_calls",
+            "calls": [{
+                "type": "function",
+                "function": {
+                    "name": "web_search",
+                    "arguments": {"query": "should not run"},
+                },
+            }],
+        }])
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "No Tools Agent"},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "No tools"},
+        ).json["session"]
+
+        with patch("agent_platform.blueprint.search_web") as search:
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Try a tool", "stream": True},
+                headers={"X-Agent-Request-Id": "tool-call-denied"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        events = [
+            json.loads(line[6:])
+            for line in response.get_data(as_text=True).splitlines()
+            if line.startswith("data: {")
+        ]
+        self.assertIn("not enabled", events[-1]["error"])
+        search.assert_not_called()
+
+    def test_agent_tool_loop_stops_at_round_limit(self):
+        tool_call = {
+            "type": "tool_calls",
+            "calls": [{
+                "type": "function",
+                "function": {
+                    "name": "web_search",
+                    "arguments": {"query": "bounded query"},
+                },
+            }],
+        }
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.side_effect = [
+            iter([tool_call]) for _ in range(5)
+        ]
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Bounded Tool Agent", "allowed_tools": ["web_search"]},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Bounded tool loop"},
+        ).json["session"]
+
+        with patch("agent_platform.blueprint.search_web", return_value=[]) as search:
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Keep searching", "stream": True},
+                headers={"X-Agent-Request-Id": "tool-round-limit"},
+                buffered=True,
+            )
+
+        events = [
+            json.loads(line[6:])
+            for line in response.get_data(as_text=True).splitlines()
+            if line.startswith("data: {")
+        ]
+        self.assertIn("maximum number of tool rounds", events[-1]["error"])
+        self.assertEqual(len(lifecycle.primary_chat_stream.call_args_list), 5)
+        self.assertEqual(search.call_count, 4)
+
+    def test_agent_streaming_message_persists_thinking_separately_from_the_answer(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.return_value = iter([
+            {"type": "thinking", "delta": "Check the facts first. "},
+            {"type": "content", "delta": "Here is the answer."},
+        ])
+        client = self._create_agent_client(lifecycle)
+        agent = client.post("/api/agents/registry", json={"name": "Thinking Agent"}).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Thinking discussion"},
+        ).json["session"]
+
+        response = client.post(
+            f"/api/agents/sessions/{session['id']}/messages",
+            json={"content": "Answer carefully", "stream": True},
+            headers={"X-Agent-Request-Id": "thinking-test-1"},
+        )
+
+        events = [
+            json.loads(line[6:])
+            for line in response.get_data(as_text=True).splitlines()
+            if line.startswith("data: {")
+        ]
+        self.assertEqual(
+            [event for event in events if "thinking" in event],
+            [{"thinking": "Check the facts first. "}],
+        )
+        self.assertEqual(
+            [event["delta"] for event in events if "delta" in event],
+            ["Here is the answer."],
+        )
+        lifecycle.primary_chat_stream.assert_called_once()
+        self.assertTrue(lifecycle.primary_chat_stream.call_args.kwargs["include_thinking"])
+        saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
+        self.assertEqual(saved[-1]["content"], "Here is the answer.")
+        saved_metadata = json.loads(saved[-1]["metadata"])
+        self.assertEqual(saved_metadata["thinking"], "Check the facts first. ")
+        self.assertGreaterEqual(saved_metadata["thinking_duration_ms"], 0)
+
     def test_agent_streaming_regeneration_replaces_reply_without_duplicating_user_message(self):
         lifecycle = Mock()
         lifecycle.primary_chat.return_value = "First response"
@@ -582,6 +820,49 @@ class AgentPlatformTests(unittest.TestCase):
             request_control=None,
         )
 
+    def test_primary_chat_stream_forwards_the_thinking_request(self):
+        provider = Mock()
+        provider.chat_stream.return_value = iter([
+            {"type": "thinking", "delta": "Reasoning"},
+        ])
+        manager = ModelLifecycleManager(provider=provider)
+        messages = [{"role": "user", "content": "Think"}]
+
+        chunks = list(manager.primary_chat_stream(messages, include_thinking=True))
+
+        self.assertEqual(chunks, [{"type": "thinking", "delta": "Reasoning"}])
+        provider.chat_stream.assert_called_once_with(
+            PRIMARY_MODEL,
+            messages,
+            {"num_ctx": 16384, "keep_alive": -1},
+            request_control=None,
+            include_thinking=True,
+        )
+
+    def test_primary_chat_stream_forwards_tool_schemas(self):
+        provider = Mock()
+        provider.chat_stream.return_value = iter([
+            {"type": "tool_calls", "calls": [{"function": {"name": "web_search", "arguments": {"query": "weather"}}}]},
+        ])
+        manager = ModelLifecycleManager(provider=provider)
+        messages = [{"role": "user", "content": "Search for weather"}]
+        tools = [{
+            "type": "function",
+            "function": {
+                "name": "web_search",
+                "description": "Search the web",
+                "parameters": {"type": "object", "properties": {"query": {"type": "string"}}},
+            },
+        }]
+
+        chunks = list(manager.primary_chat_stream(messages, tools=tools))
+
+        self.assertEqual(chunks[0]["type"], "tool_calls")
+        self.assertEqual(
+            provider.chat_stream.call_args.kwargs["tools"],
+            tools,
+        )
+
     def test_ollama_provider_streams_content_deltas(self):
         response = Mock()
         response.iter_lines.return_value = [
@@ -598,6 +879,351 @@ class AgentPlatformTests(unittest.TestCase):
 
         self.assertEqual(chunks, ["Hello", " there"])
         response.close.assert_called_once()
+
+    def test_brave_search_returns_bounded_results_and_rejects_unsafe_urls(self):
+        from agent_platform.web_search import search_web
+
+        response = Mock()
+        response.ok = True
+        response.json.return_value = {
+            "web": {
+                "results": [
+                    {"title": "First", "url": "https://example.com/1", "description": "A" * 1500},
+                    {"title": "Unsafe", "url": "javascript:alert(1)", "description": "bad"},
+                    {"title": "Second", "url": "https://example.org/2", "description": "Useful"},
+                ],
+            },
+        }
+        with patch.dict(os.environ, {"BRAVE_SEARCH_API_KEY": "test-key"}), patch(
+            "agent_platform.web_search.requests.get",
+            return_value=response,
+        ) as search_request:
+            results = search_web("  safe query  ", count=2)
+
+        self.assertEqual([item["title"] for item in results], ["First", "Second"])
+        self.assertLessEqual(len(results), 2)
+        self.assertLessEqual(len(results[0]["snippet"]), 1000)
+        self.assertEqual(search_request.call_args.kwargs["params"], {"q": "safe query", "count": 2})
+        self.assertEqual(search_request.call_args.kwargs["headers"]["X-Subscription-Token"], "test-key")
+        self.assertFalse(search_request.call_args.kwargs["allow_redirects"])
+        response.close.assert_called_once()
+
+    def test_brave_search_requires_key_and_surfaces_upstream_errors(self):
+        from agent_platform.web_search import WebSearchError, search_web
+
+        with patch.dict(os.environ, {"BRAVE_SEARCH_API_KEY": ""}):
+            with self.assertRaisesRegex(WebSearchError, "not configured"):
+                search_web("query")
+
+        response = Mock()
+        response.ok = False
+        response.status_code = 429
+        with patch.dict(os.environ, {"BRAVE_SEARCH_API_KEY": "test-key"}), patch(
+            "agent_platform.web_search.requests.get",
+            return_value=response,
+        ):
+            with self.assertRaisesRegex(WebSearchError, "HTTP 429"):
+                search_web("query")
+        response.close.assert_called_once()
+
+    def test_brave_search_rejects_malformed_web_payload(self):
+        from agent_platform.web_search import WebSearchError, search_web
+
+        response = Mock()
+        response.ok = True
+        response.json.return_value = {"web": []}
+        with patch.dict(os.environ, {"BRAVE_SEARCH_API_KEY": "test-key"}), patch(
+            "agent_platform.web_search.requests.get",
+            return_value=response,
+        ):
+            with self.assertRaisesRegex(WebSearchError, "unexpected response"):
+                search_web("query")
+
+    def test_browser_url_requires_configured_https_host_and_public_dns(self):
+        import socket
+
+        from agent_platform.browser import BrowserToolError, validate_browser_url
+
+        public_address = [
+            (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("93.184.216.34", 443)),
+        ]
+        with patch("agent_platform.browser.socket.getaddrinfo", return_value=public_address):
+            self.assertEqual(
+                validate_browser_url("https://example.com/docs", {"example.com"}),
+                "https://example.com/docs",
+            )
+            with self.assertRaisesRegex(BrowserToolError, "not allowlisted"):
+                validate_browser_url("https://other.example/docs", {"example.com"})
+            with self.assertRaisesRegex(BrowserToolError, "HTTPS"):
+                validate_browser_url("http://example.com/docs", {"example.com"})
+            mixed_addresses = public_address + [
+                (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("127.0.0.1", 443)),
+            ]
+            with patch("agent_platform.browser.socket.getaddrinfo", return_value=mixed_addresses):
+                with self.assertRaisesRegex(BrowserToolError, "public addresses"):
+                    validate_browser_url("https://example.com/docs", {"example.com"})
+
+    def test_browser_url_rejects_private_dns_and_missing_allowlist(self):
+        import socket
+
+        from agent_platform.browser import BrowserToolError, validate_browser_url
+
+        private_address = [
+            (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("127.0.0.1", 443)),
+        ]
+        with patch("agent_platform.browser.socket.getaddrinfo", return_value=private_address):
+            with self.assertRaisesRegex(BrowserToolError, "public addresses"):
+                validate_browser_url("https://example.com/", {"example.com"})
+        with self.assertRaisesRegex(BrowserToolError, "not configured"):
+            validate_browser_url("https://example.com/", set())
+
+    def test_browser_proxy_blocks_nonallowlisted_connect_destinations(self):
+        import socket
+
+        from agent_platform.browser import _RestrictedConnectProxy
+
+        proxy = _RestrictedConnectProxy({"example.com"})
+        self.addCleanup(proxy.close)
+        with socket.create_connection(proxy.server.server_address, timeout=2) as client:
+            client.sendall(
+                b"CONNECT 127.0.0.1:443 HTTP/1.1\r\n"
+                b"Host: 127.0.0.1:443\r\n\r\n"
+            )
+            response = client.recv(1024)
+        self.assertIn(b"403", response)
+
+    def test_browser_tool_arguments_reject_unexpected_fields_and_roles(self):
+        from agent_platform.blueprint import normalize_tool_arguments
+        from agent_platform.providers import ProviderError
+
+        with self.assertRaisesRegex(ProviderError, "unexpected browser"):
+            normalize_tool_arguments("browser_inspect", {"javascript": "alert(1)"})
+        with self.assertRaisesRegex(ProviderError, "invalid browser click role"):
+            normalize_tool_arguments("browser_click", {"role": "script", "name": "Run"})
+        with self.assertRaisesRegex(ProviderError, "invalid browser field value"):
+            normalize_tool_arguments("browser_fill", {"label": "Name", "value": "x" * 1001})
+
+    def test_browser_click_waits_for_explicit_approval(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.side_effect = [
+            iter([{
+                "type": "tool_calls",
+                "calls": [{
+                    "type": "function",
+                    "function": {
+                        "name": "browser_click",
+                        "arguments": {"role": "button", "name": "Continue"},
+                    },
+                }],
+            }]),
+            iter([{"type": "content", "delta": "Done."}]),
+        ]
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Browser Agent", "allowed_tools": ["browser_click"]},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Browser discussion"},
+        ).json["session"]
+        browser = Mock()
+        browser.click.return_value = {"url": "https://example.com", "title": "Example", "text": ""}
+
+        with patch("agent_platform.blueprint.BrowserSession", return_value=browser):
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Continue", "stream": True},
+                headers={"X-Agent-Request-Id": "browser-approval-1"},
+                buffered=False,
+            )
+            events = iter(response.response)
+            self.assertIn("tool_start", next(events).decode("utf-8"))
+            approval_event = json.loads(next(events).decode("utf-8").split("data: ", 1)[1])
+            approval = approval_event["approval_required"]
+            resolved = client.post(
+                f"/api/agents/approvals/{approval['id']}/approve",
+                json={},
+            )
+            self.assertEqual(resolved.status_code, 200)
+            remaining = b"".join(events).decode("utf-8")
+
+        self.assertIn("[DONE]", remaining)
+        browser.click.assert_called_once_with("button", "Continue")
+        self.assertIn("Done.", remaining)
+        browser.close.assert_called_once()
+
+    def test_browser_click_is_not_run_after_request_cancellation(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.return_value = iter([{
+            "type": "tool_calls",
+            "calls": [{
+                "type": "function",
+                "function": {
+                    "name": "browser_click",
+                    "arguments": {"role": "button", "name": "Delete"},
+                },
+            }],
+        }])
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Cancellable Browser Agent", "allowed_tools": ["browser_click"]},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Pending browser action"},
+        ).json["session"]
+        browser = Mock()
+
+        with patch("agent_platform.blueprint.BrowserSession", return_value=browser):
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Delete the item", "stream": True},
+                headers={"X-Agent-Request-Id": "browser-cancel-1"},
+                buffered=False,
+            )
+            events = iter(response.response)
+            next(events)
+            self.assertIn("approval_required", next(events).decode("utf-8"))
+            stopped = client.post(
+                f"/api/agents/sessions/{session['id']}/stop",
+                json={"request_id": "browser-cancel-1"},
+            )
+            remaining = b"".join(events).decode("utf-8")
+
+        self.assertTrue(stopped.json["stopped"])
+        self.assertNotIn("[DONE]", remaining)
+        browser.click.assert_not_called()
+        browser.close.assert_called_once()
+        self.assertEqual(client.get("/api/agents/approvals").json["approvals"], [])
+
+    def test_browser_screenshot_is_saved_inline_with_agent_response(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.return_value = iter([{
+            "type": "tool_calls",
+            "calls": [{
+                "type": "function",
+                "function": {"name": "browser_screenshot", "arguments": {}},
+            }],
+        }])
+        lifecycle.multimodal_chat_stream.return_value = iter([
+            {"type": "content", "delta": "Here is the page."},
+        ])
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Screenshot Agent", "allowed_tools": ["browser_screenshot"]},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Screenshot discussion"},
+        ).json["session"]
+        screenshot = {
+            "name": "Agent browser screenshot.jpg",
+            "type": "image",
+            "data": "data:image/jpeg;base64,/9j/AA==",
+        }
+        browser = Mock()
+        browser.screenshot.return_value = screenshot
+
+        with patch("agent_platform.blueprint.BrowserSession", return_value=browser):
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Show me the page", "stream": True},
+                headers={"X-Agent-Request-Id": "browser-screenshot-1"},
+                buffered=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
+        self.assertEqual(json.loads(saved[-1]["metadata"])["attachments"], [screenshot])
+        self.assertEqual(saved[-1]["content"], "Here is the page.")
+        lifecycle.multimodal_chat_stream.assert_called_once()
+        browser.close.assert_called_once()
+
+    def test_ollama_provider_forwards_tools_and_streams_tool_calls(self):
+        response = Mock()
+        response.ok = True
+        response.iter_lines.return_value = [
+            b'{"message":{"tool_calls":[{"type":"function","function":{"name":"web_search","arguments":{"query":"weather"}}}]},"done":true}',
+        ]
+        tools = [{
+            "type": "function",
+            "function": {
+                "name": "web_search",
+                "description": "Search the web",
+                "parameters": {"type": "object", "properties": {"query": {"type": "string"}}},
+            },
+        }]
+
+        with patch("agent_platform.providers.requests.post", return_value=response) as post:
+            chunks = list(OllamaProvider().chat_stream(
+                "test-model",
+                [{"role": "user", "content": "Search for weather"}],
+                tools=tools,
+            ))
+
+        self.assertEqual(chunks, [{
+            "type": "tool_calls",
+            "calls": [{"type": "function", "function": {"name": "web_search", "arguments": {"query": "weather"}}}],
+        }])
+        self.assertEqual(post.call_args.kwargs["json"]["tools"], tools)
+        response.close.assert_called_once()
+
+    def test_ollama_provider_streams_supported_thinking_separately(self):
+        show_response = Mock()
+        show_response.ok = True
+        show_response.json.return_value = {"thinking": {"values": [True], "default": True}}
+        stream_response = Mock()
+        stream_response.ok = True
+        stream_response.iter_lines.return_value = [
+            b'{"message":{"thinking":"Let me check. "},"done":false}',
+            b'{"message":{"content":"Confirmed."},"done":false}',
+            b'{"done":true}',
+        ]
+
+        with patch(
+            "agent_platform.providers.requests.post",
+            side_effect=[show_response, stream_response],
+        ) as post:
+            chunks = list(OllamaProvider().chat_stream(
+                "thinking-model",
+                [{"role": "user", "content": "Check this"}],
+                include_thinking=True,
+            ))
+
+        self.assertEqual(chunks, [
+            {"type": "thinking", "delta": "Let me check. "},
+            {"type": "content", "delta": "Confirmed."},
+        ])
+        self.assertEqual(post.call_args_list[1].kwargs["json"]["think"], True)
+        stream_response.close.assert_called_once()
+
+    def test_ollama_provider_does_not_request_thinking_for_unsupported_models(self):
+        show_response = Mock()
+        show_response.ok = True
+        show_response.json.return_value = {"thinking": {"values": [False], "default": False}}
+        stream_response = Mock()
+        stream_response.ok = True
+        stream_response.iter_lines.return_value = [
+            b'{"message":{"content":"Plain answer."},"done":false}',
+            b'{"done":true}',
+        ]
+
+        with patch(
+            "agent_platform.providers.requests.post",
+            side_effect=[show_response, stream_response],
+        ) as post:
+            chunks = list(OllamaProvider().chat_stream(
+                "plain-model",
+                [{"role": "user", "content": "Answer this"}],
+                include_thinking=True,
+            ))
+
+        self.assertEqual(chunks, [{"type": "content", "delta": "Plain answer."}])
+        self.assertNotIn("think", post.call_args_list[1].kwargs["json"])
+        stream_response.close.assert_called_once()
 
     def test_ollama_provider_stops_reading_when_request_is_cancelled(self):
         response = Mock()
@@ -628,6 +1254,16 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertIn("stopAgentGeneration()", page)
         self.assertIn("regenerateAgentMessage(index)", page)
         self.assertIn("queueAgentFileSearch()", page)
+
+    def test_agent_messages_render_persisted_thinking_in_expandable_details(self):
+        page = self.client.get("/").get_data(as_text=True)
+
+        self.assertIn("function renderAgentThinking", page)
+        self.assertIn("class: 'agent-thinking'", page)
+        self.assertIn("metadata.thinking", page)
+        self.assertIn("message.thinkingExpanded", page)
+        self.assertIn("reply.thinkingComplete", page)
+        self.assertIn("Thought for", page)
 
     def test_multimodal_inference_uses_the_configured_vision_model(self):
         provider = Mock()

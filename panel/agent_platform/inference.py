@@ -35,16 +35,21 @@ class ModelLifecycleManager:
             request_options["keep_alive"] = -1
             return self.provider.chat(PRIMARY_MODEL, messages, request_options)
 
-    def primary_chat_stream(self, messages, options=None, request_control=None):
+    def primary_chat_stream(self, messages, options=None, request_control=None, include_thinking=False, tools=None):
         with self.semaphore:
             request_options = dict(options or {})
             request_options["num_ctx"] = 16384
             request_options["keep_alive"] = -1
+            stream_options = {"request_control": request_control}
+            if include_thinking:
+                stream_options["include_thinking"] = True
+            if tools:
+                stream_options["tools"] = tools
             yield from self.provider.chat_stream(
                 PRIMARY_MODEL,
                 messages,
                 request_options,
-                request_control=request_control,
+                **stream_options,
             )
 
     def vision_chat(self, prompt, image_base64):
@@ -64,13 +69,18 @@ class ModelLifecycleManager:
                 {"num_ctx": 16384, "keep_alive": 0},
             )
 
-    def multimodal_chat_stream(self, messages, request_control=None):
+    def multimodal_chat_stream(self, messages, request_control=None, include_thinking=False, tools=None):
         with self.lock:
             self.ensure_vision_available()
         with self.semaphore:
+            stream_options = {"request_control": request_control}
+            if include_thinking:
+                stream_options["include_thinking"] = True
+            if tools:
+                stream_options["tools"] = tools
             yield from self.provider.chat_stream(
                 VISION_MODEL,
                 messages,
                 {"num_ctx": 16384, "keep_alive": 0},
-                request_control=request_control,
+                **stream_options,
             )

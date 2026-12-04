@@ -210,7 +210,9 @@ cd "$PANEL_DIR"
 "$UV_BIN" venv --python 3.12 --seed .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install flask psutil requests pyyaml cryptography flask-sock==0.7.0 simple-websocket==1.1.0
+pip install flask psutil requests pyyaml cryptography flask-sock==0.7.0 simple-websocket==1.1.0 playwright==1.65.2
+sudo .venv/bin/python -m playwright install-deps chromium
+python -m playwright install chromium
 deactivate
 
 echo

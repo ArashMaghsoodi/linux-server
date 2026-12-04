@@ -240,6 +240,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-skill-editor { display:flex; flex-direction:column; gap:7px; margin-top:8px; }
 .agent-skill-remove { align-self:flex-end; }
 .agent-skill-hint { color:#748184; font-size:10px; line-height:1.4; }
+.agent-tool-list { display:grid; gap:6px; }
+.agent-tool-option { display:flex; align-items:flex-start; gap:9px; padding:8px; border:1px solid var(--line); background:#101619; cursor:pointer; }
+.agent-tool-option input { margin:2px 0 0; accent-color:var(--accent); }
+.agent-tool-option strong,.agent-tool-option small { display:block; }
+.agent-tool-option small { margin-top:3px; color:var(--text-3); font-size:10px; line-height:1.4; }
 .agent-list { min-width:0; margin-top:10px; display:grid; gap:5px; }
 .agent-tree-item,.agent-card { min-width:0; }
 .agent-card { width:100%; display:flex; align-items:center; gap:4px; padding:4px; border:1px solid var(--line); border-radius:5px; background:var(--surface-2); color:var(--text); }
@@ -270,10 +275,22 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-message { max-width:82%; border:1px solid var(--line); border-radius:7px; padding:9px 11px; white-space:pre-wrap; }
 .agent-message.user { align-self:flex-end; background:#162024; }
 .agent-message.assistant { align-self:flex-start; background:var(--surface-2); }
+.agent-message-group .assistant-message-content.agent-message-content-thinking { width:100%; max-width:100%; }
+.agent-thinking { width:82%; max-width:820px; color:var(--text-2); }
+.agent-thinking summary { display:flex; align-items:center; gap:7px; min-height:28px; color:var(--text-2); cursor:pointer; list-style:none; }
+.agent-thinking summary::-webkit-details-marker { display:none; }
+.agent-thinking summary::before { content:"›"; width:12px; color:var(--text-3); font-size:16px; line-height:1; transform:rotate(0); }
+.agent-thinking[open] summary::before { transform:rotate(90deg); }
+.agent-thinking-summary-label { font-size:12px; font-weight:600; }
+.agent-thinking-body { margin:2px 0 9px 6px; padding:6px 0 6px 12px; border-left:1px solid var(--line-strong); color:var(--text-2); font-size:12px; line-height:1.55; overflow-wrap:anywhere; }
+.agent-thinking-body .assistant-message-text { color:inherit; }
 .agent-message-attachments { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:7px; }
 .agent-message-attachment-image { width:42px; height:42px; overflow:hidden; padding:0; border:1px solid var(--line-strong); border-radius:4px; background:var(--surface-2); cursor:zoom-in; }
 .agent-message-attachment-image img { width:100%; height:100%; object-fit:cover; }
 .agent-message-attachment-file { display:inline-flex; align-items:center; gap:5px; padding:4px 7px; border:1px solid var(--line); border-radius:4px; color:var(--text-2); font-size:10px; }
+.agent-approval { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 10px 8px; padding:10px 12px; border:1px solid var(--line-strong); border-radius:6px; background:var(--surface-2); }
+.agent-approval-description { min-width:0; color:var(--text); font-size:11px; overflow-wrap:anywhere; }
+.agent-approval-actions { display:flex; flex:0 0 auto; gap:6px; }
 .agent-main .assistant-composer { border-top:1px solid var(--line); padding:10px; display:grid; gap:8px; }
 @media (max-width:980px) {
   .agent-workspace { --agent-sidebar-width:180px; }
@@ -287,6 +304,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .agent-main { min-height:520px; }
   .agent-header { gap:8px; padding:8px; }
   .agent-header .btn { flex:0 0 auto; }
+  .agent-thinking { width:100%; }
 }
 
 /* Forms */
@@ -907,6 +925,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
                 <div class="agent-header"><div class="agent-header-identity"><strong id="agent-name">Select an agent</strong><span class="log-meta" id="agent-model">—</span></div><button aria-label="Start a new chat" class="btn btn-compact" id="agent-new-chat" title="New chat" type="button"><span data-lucide="plus"></span><span>New chat</span></button></div>
                 <div class="agent-messages" id="agent-messages"></div>
                 <div aria-live="polite" class="assistant-activity" id="agent-activity" role="status"></div>
+                <div class="agent-approval" hidden id="agent-approval"></div>
                 <div class="assistant-composer">
                   <div aria-label="Attachments" aria-live="polite" class="assistant-attachments" hidden id="agent-attachments" role="list"></div>
                   <div class="assistant-input-wrap" id="agent-input-wrap">
@@ -957,6 +976,11 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
   <div class="agent-settings-content" id="agent-settings-content">
     <label class="field-group"><span class="field-label">Name</span><input autofocus class="field" id="agent-edit-name"></label>
     <label class="field-group"><span class="field-label">System prompt</span><textarea class="field" id="agent-edit-prompt" rows="7"></textarea></label>
+    <div class="field-group">
+      <span class="field-label">Tools</span>
+      <div aria-label="Agent tool permissions" class="agent-tool-list" id="agent-tools" role="group"></div>
+      <span class="agent-skill-hint">Only selected tools are available to this agent.</span>
+    </div>
     <div class="field-group">
       <span class="field-label">Skills</span>
       <div class="agent-skill-list" id="agent-skills"></div>
@@ -1202,10 +1226,13 @@ const state = {
         modelsLoading: false,
         modelActive: -1,
         modelParameters: {},
+        tools: [],
+        allowedTools: [],
         skills: [],
         attachments: [],
         messages: [],
         request: null,
+        pendingApproval: null,
         fileSuggestions: { timer: null, requestId: 0, items: [], activeIndex: -1, query: '' },
     },
     assistant: {
@@ -5087,6 +5114,33 @@ function addAgentSkill() {
     nameInputs[nameInputs.length - 1]?.focus();
 }
 
+function renderAgentTools() {
+    const container = $('agent-tools');
+    container.replaceChildren(...state.agents.tools.map(tool => {
+        const label = h('label', { class: 'agent-tool-option' });
+        const checkbox = h('input', { type: 'checkbox', value: tool.id });
+        checkbox.checked = state.agents.allowedTools.includes(tool.id);
+        checkbox.addEventListener('change', () => {
+            if (checkbox.checked) {
+                state.agents.allowedTools.push(tool.id);
+            } else {
+                state.agents.allowedTools = state.agents.allowedTools.filter(id => id !== tool.id);
+            }
+        });
+        label.append(
+            checkbox,
+            h('span', {},
+                h('strong', { text: tool.name }),
+                h('small', { text: tool.description }),
+            ),
+        );
+        return label;
+    }));
+    if (!state.agents.tools.length) {
+        container.append(h('span', { class: 'log-meta', text: 'No tools are available.' }));
+    }
+}
+
 function populateAgentSettings(agent) {
     $('agent-edit-name').value = agent.name;
     $('agent-edit-prompt').value = agent.system_prompt || '';
@@ -5097,6 +5151,17 @@ function populateAgentSettings(agent) {
     }
     state.agents.skills = skills;
     renderAgentSkills();
+    let allowedTools;
+    try {
+        allowedTools = JSON.parse(agent.allowed_tools || '[]');
+    } catch (error) {
+        throw new Error(`Agent tool settings are invalid: ${error.message}`);
+    }
+    if (!Array.isArray(allowedTools) || allowedTools.some(tool => typeof tool !== 'string')) {
+        throw new Error('Agent tool settings are invalid.');
+    }
+    state.agents.allowedTools = [...new Set(allowedTools)];
+    renderAgentTools();
     try {
         state.agents.modelParameters = JSON.parse(agent.model_parameters || '{}');
     } catch (error) {
@@ -5112,11 +5177,18 @@ function populateAgentSettings(agent) {
 
 async function openAgentSettings(agentId) {
     try {
-        const data = await apiJson(
-            `/api/agents/registry/${encodeURIComponent(agentId)}`,
-            {},
-            'Could not load agent settings',
-        );
+        const [data, catalog] = await Promise.all([
+            apiJson(
+                `/api/agents/registry/${encodeURIComponent(agentId)}`,
+                {},
+                'Could not load agent settings',
+            ),
+            apiJson('/api/agents/tools', {}, 'Could not load available tools'),
+        ]);
+        if (!catalog.tools || typeof catalog.tools !== 'object' || Array.isArray(catalog.tools)) {
+            throw new Error('Available tool settings are invalid.');
+        }
+        state.agents.tools = Object.values(catalog.tools);
         populateAgentSettings(data.agent);
         state.agents.settingsAgentId = agentId;
         $('agent-settings-dialog').showModal();
@@ -5166,6 +5238,19 @@ function renderAgentMessage(message, index) {
     const metadata = typeof message.metadata === 'string'
         ? JSON.parse(message.metadata || '{}')
         : (message.metadata || {});
+    if (role === 'assistant') {
+        const thinking = typeof message.thinking === 'string'
+            ? message.thinking
+            : (typeof metadata.thinking === 'string' ? metadata.thinking : '');
+        if (thinking) {
+            message.thinking = thinking;
+            if (Number.isFinite(metadata.thinking_duration_ms)) {
+                message.thinkingDurationMs = metadata.thinking_duration_ms;
+            }
+            content.classList.add('agent-message-content-thinking');
+            content.append(renderAgentThinking(message));
+        }
+    }
     const attachments = Array.isArray(metadata.attachments) ? metadata.attachments : [];
     if (attachments.length) {
         const attachmentList = h('div', { class: 'assistant-message-image-stack agent-message-attachments' });
@@ -5218,6 +5303,30 @@ function renderAgentMessage(message, index) {
     }
     group.append(content);
     return group;
+}
+
+function formatAgentThinkingDuration(durationMs) {
+    if (durationMs < 1000) return '<1s';
+    const seconds = Math.max(1, Math.round(durationMs / 1000));
+    return `${seconds}s`;
+}
+
+function renderAgentThinking(message) {
+    const details = h('details', { class: 'agent-thinking' });
+    details.open = message.thinkingComplete
+        ? message.thinkingExpanded === true
+        : message.pending && message.thinkingExpanded !== false;
+    const label = message.pending && !message.thinkingComplete
+        ? 'Thinking…'
+        : `Thought for ${formatAgentThinkingDuration(message.thinkingDurationMs || 0)}`;
+    const summary = h('summary', {}, h('span', { class: 'agent-thinking-summary-label', text: label }));
+    const body = h('div', { class: 'agent-thinking-body', dir: 'auto' });
+    renderAssistantContent(body, message.thinking);
+    details.addEventListener('toggle', () => {
+        message.thinkingExpanded = details.open;
+    });
+    details.append(summary, body);
+    return details;
 }
 
 function renderAgentMessages() {
@@ -5273,6 +5382,7 @@ async function saveAgentSettings() {
             name: $('agent-edit-name').value.trim(),
             system_prompt: $('agent-edit-prompt').value,
             skills: state.agents.skills,
+            allowed_tools: state.agents.allowedTools,
             model: state.agents.models[0] || 'qwen3.5:2b',
             model_parameters: {
                 ...state.agents.modelParameters,
@@ -5418,6 +5528,59 @@ function setAgentActivity(text = '') {
     $('agent-activity').textContent = text;
 }
 
+function renderAgentApproval() {
+    const panel = $('agent-approval');
+    const approval = state.agents.pendingApproval;
+    panel.replaceChildren();
+    panel.hidden = !approval;
+    if (!approval) return;
+    panel.append(
+        h('div', {
+            class: 'agent-approval-description',
+            text: `${approval.description}. Allow this action?`,
+        }),
+        h('div', { class: 'agent-approval-actions' },
+            h('button', {
+                class: 'btn btn-compact',
+                type: 'button',
+                text: 'Reject',
+                onclick: () => resolveAgentApproval('reject'),
+            }),
+            h('button', {
+                class: 'btn btn-compact btn-start',
+                type: 'button',
+                text: 'Allow',
+                onclick: () => resolveAgentApproval('approve'),
+            })),
+    );
+}
+
+async function resolveAgentApproval(resolution) {
+    const approval = state.agents.pendingApproval;
+    if (!approval || !['approve', 'reject'].includes(resolution)) return;
+    try {
+        await apiJson(
+            `/api/agents/approvals/${encodeURIComponent(approval.id)}/${resolution}`,
+            jsonOptions('POST', {}),
+            'Could not resolve browser action approval',
+        );
+        state.agents.pendingApproval = null;
+        renderAgentApproval();
+        setAgentActivity(resolution === 'approve' ? 'Browser action approved' : 'Browser action rejected');
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
+function completeAgentThinking(message) {
+    if (!message.thinking || message.thinkingComplete) return;
+    if (message.thinkingStartedAt) {
+        message.thinkingDurationMs = Math.max(0, Date.now() - message.thinkingStartedAt);
+    }
+    message.thinkingComplete = true;
+    message.thinkingExpanded = false;
+}
+
 function onAgentSendClick() {
     if (state.agents.request) stopAgentGeneration();
     else void sendAgentMessage();
@@ -5435,6 +5598,8 @@ function stopAgentGeneration() {
         }).catch(error => showToast(error.message, 'error'));
     }
     active.controller.abort();
+    state.agents.pendingApproval = null;
+    renderAgentApproval();
     setAgentComposerBusy(false);
     setAgentActivity('Stopped');
 }
@@ -5472,15 +5637,57 @@ async function readAgentReplyStream(response, reply, progress) {
         if (data.error) {
             const reason = typeof data.error === 'string' ? data.error : data.error.message;
             progress.failed = true;
+            state.agents.pendingApproval = null;
+            renderAgentApproval();
             reply.pending = false;
+            completeAgentThinking(reply);
             setAgentActivity('Agent request failed');
             if (rollbackAgentRegeneration(reply)) {
                 showToast(reason || 'Agent response failed.', 'error');
                 return;
             }
+            if (data.tool_start && typeof data.tool_start.name === 'string') {
+                setAgentActivity(data.tool_start.name === 'web_search' ? 'Searching the web' : 'Using an agent tool');
+                return;
+            }
+            if (data.tool_result && typeof data.tool_result.ok === 'boolean') {
+                setAgentActivity(data.tool_result.ok ? 'Tool complete' : 'Tool failed; agent is adapting');
+                return;
+            }
             reply.content = `Agent error: ${reason || 'The model returned an error.'}`;
             setAgentActivity('Agent request failed');
             showToast(reason || 'Agent response failed.', 'error');
+            renderAgentMessages();
+            return;
+        }
+        if (data.approval_required && typeof data.approval_required.id === 'string') {
+            state.agents.pendingApproval = data.approval_required;
+            renderAgentApproval();
+            setAgentActivity('Waiting for browser action approval');
+            return;
+        }
+        if (data.tool_result && typeof data.tool_result.ok === 'boolean') {
+            state.agents.pendingApproval = null;
+            renderAgentApproval();
+            setAgentActivity(data.tool_result.ok ? 'Tool complete' : 'Tool failed; agent is adapting');
+            return;
+        }
+        if (data.tool_start && typeof data.tool_start.name === 'string') {
+            const label = data.tool_start.name === 'web_search'
+                ? 'Searching the web'
+                : data.tool_start.name === 'browser_screenshot'
+                    ? 'Capturing browser screenshot'
+                    : 'Using browser';
+            setAgentActivity(label);
+            return;
+        }
+        if (typeof data.thinking === 'string' && data.thinking) {
+            reply.thinking = (reply.thinking || '') + data.thinking;
+            if (!reply.thinkingStartedAt) reply.thinkingStartedAt = Date.now();
+            if (!reply.thinkingComplete && reply.thinkingExpanded == null) {
+                reply.thinkingExpanded = true;
+            }
+            setAgentActivity('Agent is thinking');
             renderAgentMessages();
             return;
         }
@@ -5490,6 +5697,7 @@ async function readAgentReplyStream(response, reply, progress) {
             commitAgentRegeneration(reply);
             reply.content = '';
             reply.placeholder = '';
+            completeAgentThinking(reply);
             setAgentActivity('Writing response');
         }
         reply.content += data.delta;
@@ -5618,15 +5826,18 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
                 reply.pending = false;
                 reply.content = 'The agent returned no response. Check its model status and try again.';
             }
+            completeAgentThinking(reply);
             setAgentActivity('No response received');
             renderAgentMessages();
         } else if (progress.started && !progress.failed) {
             reply.pending = false;
+            completeAgentThinking(reply);
             setAgentActivity('');
             renderAgentMessages();
         }
     } catch (error) {
         if (error.name === 'AbortError') {
+            completeAgentThinking(reply);
             const rolledBack = !progress.started && rollbackAgentRegeneration(reply);
             if (!rolledBack) {
                 reply.pending = false;
@@ -5635,6 +5846,7 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
             }
             if (state.agents.messages.includes(reply)) setAgentActivity('Stopped');
         } else {
+            completeAgentThinking(reply);
             if (!rollbackAgentRegeneration(reply)) {
                 reply.pending = false;
                 reply.content = `Agent error: ${error.message}`;
