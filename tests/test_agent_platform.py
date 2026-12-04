@@ -15,6 +15,7 @@ PANEL_DIR = Path(__file__).resolve().parents[1] / "panel"
 sys.path.insert(0, str(PANEL_DIR))
 
 import app as panel_app
+import agent_platform.blueprint as agent_blueprint_module
 from agent_platform.database import AgentPlatformDatabase, resolve_database_path
 from agent_platform.inference import ModelLifecycleManager, PRIMARY_MODEL, VISION_MODEL
 from agent_platform.hermes import HermesProvider
@@ -149,6 +150,116 @@ class AgentPlatformTests(unittest.TestCase):
             self.client.get(f"/api/agents/registry/{agent_id}").status_code,
             404,
         )
+
+    def test_agent_creation_accepts_all_manager_settings_in_one_request(self):
+        response = self.client.post(
+            "/api/agents/registry",
+            json={
+                "name": "Research Assistant",
+                "system_prompt": "Compare sources and summarize findings.",
+                "provider": "ollama",
+                "model": "qwen3.5:2b",
+                "model_parameters": {
+                    "selected_models": ["qwen3.5:2b", "llama3.2:3b"],
+                },
+                "skills": [{
+                    "name": "Research",
+                    "instructions": "Cite sources.",
+                }],
+                "allowed_tools": ["web_search"],
+                "allowed_hosts": ["example.com"],
+                "approved_actions": ["browser_click"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        agent = response.json["agent"]
+        self.assertEqual(json.loads(agent["model_parameters"])["selected_models"], [
+            "qwen3.5:2b",
+            "llama3.2:3b",
+        ])
+        self.assertEqual(json.loads(agent["skills"]), [{
+            "name": "Research",
+            "instructions": "Cite sources.",
+        }])
+        self.assertEqual(json.loads(agent["allowed_tools"]), ["web_search"])
+        self.assertEqual(json.loads(agent["allowed_hosts"]), ["example.com"])
+        self.assertEqual(json.loads(agent["approved_actions"]), ["browser_click"])
+
+    def test_new_agent_button_opens_the_manager_instead_of_prompting_for_a_name(self):
+        page = self.client.get("/").get_data(as_text=True)
+
+        self.assertIn(
+            "$('agent-create-btn').addEventListener('click', openNewAgentSettings);",
+            page,
+        )
+        self.assertIn("async function openNewAgentSettings()", page)
+        self.assertIn("state.agents.settingsMode = 'create'", page)
+        self.assertIn("const isCreating = state.agents.settingsMode === 'create';", page)
+        self.assertNotIn("window.prompt('Agent name')", page)
+        self.assertIn("$('agent-delete').hidden = creating;", page)
+
+    def test_agent_auto_title_summarizes_first_message_and_preserves_custom_titles(self):
+        agent = self.client.post(
+            "/api/agents/registry",
+            json={"name": "Travel Agent"},
+        ).json["agent"]
+        session = self.client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "New conversation"},
+        ).json["session"]
+        database = panel_app.app.extensions["agent_platform_database"]
+        connection = database.connect()
+        try:
+            connection.execute(
+                "INSERT INTO messages (id, session_id, role, content, metadata, created_at) "
+                "VALUES (?, ?, 'user', ?, '{}', ?)",
+                ("first-user-message", session["id"], "Plan a three-day trip to Kyoto.", "2026-12-04T00:00:00Z"),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        with patch.object(
+            agent_blueprint_module,
+            "generate_conversation_title",
+            return_value="Plan a Kyoto weekend",
+            create=True,
+        ) as generate:
+            response = self.client.post(
+                f"/api/agents/sessions/{session['id']}/auto-title",
+                json={},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["title"], "Plan a Kyoto weekend")
+        generate.assert_called_once_with("Plan a three-day trip to Kyoto.")
+        stored = self.client.get(f"/api/agents/{agent['id']}/sessions").json["sessions"]
+        self.assertEqual(stored[0]["name"], "Plan a Kyoto weekend")
+
+    def test_agent_auto_title_does_not_replace_a_custom_session_title(self):
+        agent = self.client.post(
+            "/api/agents/registry",
+            json={"name": "Research Agent"},
+        ).json["agent"]
+        session = self.client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Important research"},
+        ).json["session"]
+
+        with patch.object(
+            agent_blueprint_module,
+            "generate_conversation_title",
+            create=True,
+        ) as generate:
+            response = self.client.post(
+                f"/api/agents/sessions/{session['id']}/auto-title",
+                json={},
+            )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json["code"], "TITLE_ALREADY_SET")
+        generate.assert_not_called()
 
     def test_agent_skills_are_stored_and_updateable(self):
         skill = {

@@ -26,8 +26,10 @@ from cryptography.fernet import Fernet
 
 try:
     from .bot_registry import get_bot_credentials, load_registry, save_registry, set_bot_credentials, validate_bot_definition
+    from .conversation_titles import configured_server_model
 except ImportError:
     from bot_registry import get_bot_credentials, load_registry, save_registry, set_bot_credentials, validate_bot_definition
+    from conversation_titles import configured_server_model
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(32))
@@ -82,21 +84,7 @@ ACTIVE_HERMES_REQUESTS = {}
 ACTIVE_HERMES_REQUESTS_LOCK = Lock()
 
 def get_hermes_model():
-    try:
-        config_path = os.path.join(HERMES_HOME, "config.yaml")
-        with open(config_path, "r") as config_file:
-            config = yaml.safe_load(config_file) or {}
-        model_config = config.get("model", {})
-        if isinstance(model_config, str):
-            model_config = {"default": model_config}
-        if not isinstance(model_config, dict):
-            model_config = {}
-        selected_model = model_config.get("default") or model_config.get("model")
-        if isinstance(selected_model, str) and selected_model.strip():
-            return selected_model.strip()
-    except (OSError, yaml.YAMLError, AttributeError):
-        pass
-    return HERMES_MODEL
+    return configured_server_model(HERMES_HOME, HERMES_MODEL)
 
 SERVER_SECRET_KEYS = [
     "SERVER_USERNAME",
@@ -655,11 +643,11 @@ def login_required(f):
 
 try:
     from .assistant import create_assistant_blueprint
-    from .assistant_settings import PROVIDERS as SETTINGS_PROVIDERS
+    from .assistant_settings import PROVIDERS as SETTINGS_PROVIDERS, provider_base_url
     from .terminal import close_terminal_session, register_terminal_routes
 except ImportError:
     from assistant import create_assistant_blueprint
-    from assistant_settings import PROVIDERS as SETTINGS_PROVIDERS
+    from assistant_settings import PROVIDERS as SETTINGS_PROVIDERS, provider_base_url
     from terminal import close_terminal_session, register_terminal_routes
 
 app.register_blueprint(create_assistant_blueprint(login_required, restart_hermes))
@@ -1265,14 +1253,16 @@ def active_assistant_model_capabilities():
     if not provider_settings:
         return jsonify({"model": model_id, "capabilities": {}})
 
-    base_url = model_settings.get("base_url") or provider_settings[2]
+    base_url = model_settings.get("base_url") or provider_base_url(provider)
     if not isinstance(base_url, str) or not valid_provider_url(base_url):
         return jsonify({"error": "Configured provider URL is invalid"}), 503
     base_url = base_url.strip().rstrip("/")
     env_values = read_hermes_env()
-    api_key = env_values.get(provider_settings[1], "").strip().strip("\"'")
-    if not api_key and isinstance(model_settings.get("api_key"), str):
-        api_key = model_settings["api_key"].strip()
+    api_key = ""
+    if provider_settings[1]:
+        api_key = env_values.get(provider_settings[1], "").strip().strip("\"'")
+        if not api_key and isinstance(model_settings.get("api_key"), str):
+            api_key = model_settings["api_key"].strip()
     try:
         response = requests.get(
             f"{base_url}/models",
@@ -1306,8 +1296,8 @@ def fetch_assistant_models():
     # fixed endpoints, never forwarded to a user-supplied custom URL.
     known = SETTINGS_PROVIDERS.get(provider)
     if known and provider != "custom":
-        base_url = known[2].rstrip("/")
-        if not api_key:
+        base_url = provider_base_url(provider).rstrip("/")
+        if not api_key and known[1]:
             api_key = read_hermes_env().get(known[1], "").strip().strip("\"'")
     if not valid_provider_url(base_url):
         return jsonify({"error": "Enter a valid HTTP or HTTPS provider URL"}), 400

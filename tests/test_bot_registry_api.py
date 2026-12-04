@@ -18,6 +18,7 @@ PANEL_DIR = Path(__file__).resolve().parents[1] / "panel"
 sys.path.insert(0, str(PANEL_DIR))
 import app as panel_app
 from bot_registry import empty_registry, save_registry, set_bot_credentials
+import assistant as assistant_module
 import terminal as terminal_module
 from terminal import (
     consume_terminal_token,
@@ -842,6 +843,166 @@ class BotRegistryApiTests(unittest.TestCase):
             "provider/vision-tools": {"vision": True, "tools": True},
         })
 
+    def test_ollama_model_list_uses_server_local_endpoint(self):
+        provider_response = Mock(ok=True)
+        provider_response.json.return_value = {"models": [{"name": "qwen3.5:2b"}]}
+        with patch.dict(os.environ, {"OLLAMA_HOST": "ollama.internal:11434"}), patch.object(
+            panel_app.requests, "get", return_value=provider_response
+        ) as get:
+            response = self.client.post("/api/assistant/models", json={
+                "provider": "ollama",
+                "base_url": "",
+                "api_key": "",
+            })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["models"], ["qwen3.5:2b"])
+        self.assertEqual(get.call_args.args[0], "http://ollama.internal:11434/v1/models")
+
+    def test_assistant_provider_menu_includes_local_ollama(self):
+        response = self.client.get("/")
+        page = response.get_data(as_text=True)
+
+        self.assertIn("{ id: 'ollama', name: 'Ollama' }", page)
+        self.assertIn('id="assistant-provider-hint"', page)
+        self.assertIn("$('assistant-api-key-row').hidden = usesLocalOllama;", page)
+
+    def test_assistant_auto_title_uses_first_message_and_preserves_named_sessions(self):
+        with self.client.session_transaction() as browser_session:
+            browser_session["assistant_csrf"] = "title-csrf-token"
+
+        session_response = Mock(ok=True, status_code=200)
+        session_response.json.return_value = {"session": {"title": "New chat"}}
+        messages_response = Mock(ok=True, status_code=200)
+        messages_response.json.return_value = {"data": [
+            {"role": "user", "content": "Plan a three-day trip to Kyoto."},
+            {"role": "assistant", "content": "Here is an itinerary."},
+        ]}
+        latest_session_response = Mock(ok=True, status_code=200)
+        latest_session_response.json.return_value = {"session": {"title": "New chat"}}
+        rename_response = Mock(ok=True, status_code=200)
+
+        with patch.dict(os.environ, {
+            "HERMES_API_URL": "http://hermes.internal:8642",
+            "HERMES_API_SERVER_KEY": "test-key",
+        }), patch.object(
+            assistant_module.requests,
+            "get",
+            side_effect=[session_response, messages_response, latest_session_response],
+        ) as get, patch.object(
+            assistant_module.requests,
+            "patch",
+            return_value=rename_response,
+        ) as rename, patch.object(
+            assistant_module,
+            "generate_conversation_title",
+            return_value="Plan a Kyoto weekend",
+            create=True,
+        ) as generate:
+            response = self.client.post(
+                "/api/assistant/sessions/session-123/auto-title",
+                json={},
+                headers={"X-CSRF-Token": "title-csrf-token"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["title"], "Plan a Kyoto weekend")
+        self.assertEqual(
+            [call.args[0] for call in get.call_args_list],
+            [
+                "http://hermes.internal:8642/api/sessions/session-123",
+                "http://hermes.internal:8642/api/sessions/session-123/messages",
+                "http://hermes.internal:8642/api/sessions/session-123",
+            ],
+        )
+        generate.assert_called_once_with("Plan a three-day trip to Kyoto.")
+        self.assertEqual(rename.call_args.kwargs["json"], {"title": "Plan a Kyoto weekend"})
+        session_response.close.assert_called_once()
+        messages_response.close.assert_called_once()
+        latest_session_response.close.assert_called_once()
+
+    def test_assistant_auto_title_does_not_replace_a_custom_session_title(self):
+        with self.client.session_transaction() as browser_session:
+            browser_session["assistant_csrf"] = "title-csrf-token"
+
+        session_response = Mock(ok=True, status_code=200)
+        session_response.json.return_value = {"session": {"title": "Important research"}}
+
+        with patch.dict(os.environ, {"HERMES_API_SERVER_KEY": "test-key"}), patch.object(
+            assistant_module.requests,
+            "get",
+            return_value=session_response,
+        ), patch.object(
+            assistant_module,
+            "generate_conversation_title",
+            create=True,
+        ) as generate:
+            response = self.client.post(
+                "/api/assistant/sessions/session-123/auto-title",
+                json={},
+                headers={"X-CSRF-Token": "title-csrf-token"},
+            )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json["code"], "TITLE_ALREADY_SET")
+        generate.assert_not_called()
+
+    def test_assistant_auto_title_preserves_a_rename_during_generation(self):
+        with self.client.session_transaction() as browser_session:
+            browser_session["assistant_csrf"] = "title-csrf-token"
+
+        placeholder_session = Mock(ok=True, status_code=200)
+        placeholder_session.json.return_value = {"session": {"title": "New chat"}}
+        messages_response = Mock(ok=True, status_code=200)
+        messages_response.json.return_value = {"data": [
+            {"role": "user", "content": "Plan a three-day trip to Kyoto."},
+        ]}
+        renamed_session = Mock(ok=True, status_code=200)
+        renamed_session.json.return_value = {"session": {"title": "Important research"}}
+
+        with patch.dict(os.environ, {"HERMES_API_SERVER_KEY": "test-key"}), patch.object(
+            assistant_module.requests,
+            "get",
+            side_effect=[placeholder_session, messages_response, renamed_session],
+        ), patch.object(
+            assistant_module.requests,
+            "patch",
+        ) as rename, patch.object(
+            assistant_module,
+            "generate_conversation_title",
+            return_value="Plan a Kyoto weekend",
+            create=True,
+        ):
+            response = self.client.post(
+                "/api/assistant/sessions/session-123/auto-title",
+                json={},
+                headers={"X-CSRF-Token": "title-csrf-token"},
+            )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json["code"], "TITLE_ALREADY_SET")
+        rename.assert_not_called()
+
+    def test_new_assistant_and_agent_chats_request_server_generated_titles(self):
+        page = self.client.get("/").get_data(as_text=True)
+
+        self.assertIn("createSession(DEFAULT_CHAT_TITLE, true)", page)
+        self.assertIn("/api/assistant/sessions/${encodeURIComponent(sessionId)}/auto-title", page)
+        self.assertIn("autoTitleAgentSession", page)
+        self.assertIn("/api/agents/sessions/${encodeURIComponent(sessionId)}/auto-title", page)
+        self.assertIn("Could not generate an AI title:", page)
+
+    def test_agent_header_name_fits_content_and_marquees_overflow(self):
+        response = self.client.get("/")
+        page = response.get_data(as_text=True)
+
+        self.assertIn('<strong id="agent-name" title="Select an agent"><span id="agent-name-text">Select an agent</span></strong>', page)
+        self.assertIn('width:fit-content; max-width:min(240px,40vw);', page)
+        self.assertIn("@keyframes agent-name-marquee", page)
+        self.assertIn("text.scrollWidth - name.clientWidth", page)
+        self.assertIn("setAgentName(agent.name)", page)
+        self.assertIn("setAgentName(savedAgent.name)", page)
+
     def test_active_model_capabilities_are_loaded_from_saved_provider_settings(self):
         hermes_home = self.root / "hermes"
         hermes_home.mkdir()
@@ -876,6 +1037,27 @@ class BotRegistryApiTests(unittest.TestCase):
             "https://generativelanguage.googleapis.com/v1beta/models",
         )
         self.assertEqual(get.call_args.kwargs["headers"]["x-goog-api-key"], "test-key")
+
+    def test_ollama_capability_lookup_does_not_send_saved_cloud_key(self):
+        hermes_home = self.root / "hermes"
+        hermes_home.mkdir()
+        (hermes_home / "config.yaml").write_text(
+            "model:\n  provider: ollama\n  default: qwen3.5:2b\n  api_key: stale-cloud-key\n",
+            encoding="utf-8",
+        )
+        original_home = panel_app.HERMES_HOME
+        panel_app.HERMES_HOME = str(hermes_home)
+        self.addCleanup(setattr, panel_app, "HERMES_HOME", original_home)
+
+        provider_response = Mock(ok=True)
+        provider_response.json.return_value = {"models": [{"name": "qwen3.5:2b"}]}
+        with patch.dict(os.environ, {"OLLAMA_HOST": "ollama.internal:11434"}), patch.object(
+            panel_app.requests, "get", return_value=provider_response
+        ) as get:
+            response = self.client.get("/api/assistant/model-capabilities")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("Authorization", get.call_args.kwargs["headers"])
 
     def test_fetched_model_options_show_capability_indicators(self):
         response = self.client.get("/")

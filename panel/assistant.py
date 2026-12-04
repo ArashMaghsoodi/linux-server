@@ -6,6 +6,7 @@ import requests
 from flask import Blueprint, g, jsonify, request, session
 
 from assistant_settings import create_settings_blueprint
+from conversation_titles import TitleGenerationError, generate_conversation_title
 
 HERMES_CAPABILITIES = {
     'sessions': 'sessions',
@@ -62,6 +63,34 @@ def _clean_title(value):
     if not title or len(title) > 120 or any(ord(ch) < 32 for ch in title):
         return None
     return title
+
+
+def _message_text(content):
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        return '\n'.join(
+            part.get('text', '').strip()
+            for part in content
+            if isinstance(part, dict)
+            and part.get('type') == 'text'
+            and isinstance(part.get('text'), str)
+            and part.get('text').strip()
+        )
+    return ''
+
+
+def _first_user_message(messages):
+    if not isinstance(messages, list):
+        return None
+    for message in messages:
+        if not isinstance(message, dict) or message.get('role') != 'user':
+            continue
+        text = _message_text(message.get('content'))
+        if text:
+            return text
+        return 'The user sent an attachment without accompanying text.'
+    return None
 
 
 def create_assistant_blueprint(login_required, restart_hermes=None):
@@ -159,6 +188,126 @@ def create_assistant_blueprint(login_required, restart_hermes=None):
                 messages_data = messages_response.json()
             messages = messages_data.get('data', []) if isinstance(messages_data, dict) else []
             return jsonify(session=session_data.get('session', session_data), messages=messages)
+        except (requests.RequestException, ValueError):
+            return jsonify(error='Hermes session service is unavailable'), 503
+
+    @blueprint.post('/sessions/<session_id>/auto-title')
+    @login_required
+    def auto_title_session(session_id):
+        if not _csrf_ok():
+            return jsonify(error='Invalid CSRF token'), 403
+        if not SESSION_ID_RE.match(session_id):
+            return jsonify(error='Invalid session id'), 400
+        url, key, headers = _hermes_connection()
+        if not key:
+            return jsonify(error='Hermes API key is not configured'), 503
+        try:
+            session_response = requests.get(
+                f'{url}/api/sessions/{session_id}',
+                headers=headers,
+                timeout=(3, 15),
+                allow_redirects=False,
+            )
+            try:
+                if session_response.status_code == 404:
+                    return jsonify(error='Session not found'), 404
+                if not session_response.ok:
+                    return jsonify(error='Hermes rejected session request'), 502
+                session_data = session_response.json()
+            finally:
+                session_response.close()
+            session_data = (
+                session_data.get('session', session_data)
+                if isinstance(session_data, dict) else None
+            )
+            if not isinstance(session_data, dict):
+                return jsonify(error='Unexpected Hermes session response'), 502
+            title = session_data.get('title')
+            if not isinstance(title, str) or not re.fullmatch(
+                r'New chat(?: \(\d+\))?', title
+            ):
+                return jsonify(
+                    error='This conversation already has a title',
+                    code='TITLE_ALREADY_SET',
+                ), 409
+
+            messages_response = requests.get(
+                f'{url}/api/sessions/{session_id}/messages',
+                headers=headers,
+                timeout=(3, 15),
+                allow_redirects=False,
+            )
+            try:
+                if not messages_response.ok:
+                    return jsonify(error='Hermes rejected message request'), 502
+                messages_data = messages_response.json()
+            finally:
+                messages_response.close()
+            messages = messages_data.get('data', []) if isinstance(messages_data, dict) else []
+            first_message = _first_user_message(messages)
+            if first_message is None:
+                return jsonify(
+                    error='The conversation has no first message to summarize',
+                    code='FIRST_MESSAGE_NOT_FOUND',
+                ), 409
+            try:
+                generated_title = generate_conversation_title(first_message)
+            except TitleGenerationError as error:
+                return jsonify(
+                    error=str(error),
+                    code='TITLE_GENERATION_FAILED',
+                ), 502
+
+            latest_session_response = requests.get(
+                f'{url}/api/sessions/{session_id}',
+                headers=headers,
+                timeout=(3, 15),
+                allow_redirects=False,
+            )
+            try:
+                if latest_session_response.status_code == 404:
+                    return jsonify(error='Session not found'), 404
+                if not latest_session_response.ok:
+                    return jsonify(error='Hermes rejected session request'), 502
+                latest_session_data = latest_session_response.json()
+            finally:
+                latest_session_response.close()
+            latest_session_data = (
+                latest_session_data.get('session', latest_session_data)
+                if isinstance(latest_session_data, dict) else None
+            )
+            latest_title = (
+                latest_session_data.get('title')
+                if isinstance(latest_session_data, dict) else None
+            )
+            if not isinstance(latest_title, str) or not re.fullmatch(
+                r'New chat(?: \(\d+\))?', latest_title
+            ):
+                return jsonify(
+                    error='This conversation already has a title',
+                    code='TITLE_ALREADY_SET',
+                ), 409
+
+            for suffix in range(1, 6):
+                candidate = generated_title if suffix == 1 else f'{generated_title} ({suffix})'
+                rename_response = requests.patch(
+                    f'{url}/api/sessions/{session_id}',
+                    json={'title': candidate},
+                    headers=headers,
+                    timeout=(3, 15),
+                    allow_redirects=False,
+                )
+                try:
+                    if rename_response.status_code == 404:
+                        return jsonify(error='Session not found'), 404
+                    if rename_response.status_code == 409:
+                        continue
+                    if not rename_response.ok:
+                        return jsonify(error='Hermes rejected the generated title'), 502
+                    return jsonify(title=candidate, generated=True)
+                finally:
+                    rename_response.close()
+            return jsonify(error='Hermes could not assign a unique title'), 409
         except (requests.RequestException, ValueError):
             return jsonify(error='Hermes session service is unavailable'), 503
 

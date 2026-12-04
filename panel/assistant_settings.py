@@ -21,9 +21,21 @@ PROVIDERS = {
     'deepseek': ('DeepSeek', 'DEEPSEEK_API_KEY', 'https://api.deepseek.com/v1'),
     'groq': ('Groq', 'GROQ_API_KEY', 'https://api.groq.com/openai/v1'),
     'copilot': ('GitHub Copilot', 'COPILOT_GITHUB_TOKEN', 'https://api.githubcopilot.com'),
+    'ollama': ('Ollama', '', ''),
     'custom': ('Custom', CUSTOM_KEY, ''),
     'ninerouter': ('9Router', CUSTOM_KEY, NINEROUTER_URL),
 }
+
+
+def provider_base_url(provider):
+    if provider == 'ollama':
+        base_url = (os.environ.get('OLLAMA_HOST') or '127.0.0.1:11434').strip().rstrip('/')
+        if '://' not in base_url:
+            base_url = f'http://{base_url}'
+        if not base_url.endswith('/v1'):
+            base_url = f'{base_url}/v1'
+        return base_url
+    return PROVIDERS[provider][2]
 
 
 def _home():
@@ -89,6 +101,8 @@ def _write_model_config(home, provider, model, base_url):
         section['base_url'] = base_url
     else:
         section.pop('base_url', None)
+    if provider == 'ollama':
+        section.pop('api_key', None)
     value['model'] = section
     _atomic_write(path, yaml.safe_dump(value, sort_keys=False))
 
@@ -111,11 +125,21 @@ def _status(home):
     if provider not in PROVIDERS:
         provider = 'custom'
     values = _env(home)
-    entries = [dict(id=p, name=info[0], base_url=info[2], key_configured=bool(values.get(info[1])))
-               for p, info in PROVIDERS.items()]
+    entries = [
+        dict(
+            id=provider_id,
+            name=info[0],
+            base_url=provider_base_url(provider_id),
+            key_configured=bool(values.get(info[1])) if info[1] else False,
+        )
+        for provider_id, info in PROVIDERS.items()
+    ]
     return dict(provider=provider, model=model.get('default', ''),
-                base_url=model.get('base_url') or PROVIDERS[provider][2],
-                key_configured=bool(values.get(PROVIDERS[provider][1]) or model.get('api_key')),
+                base_url=model.get('base_url') or provider_base_url(provider),
+                key_configured=bool(
+                    (values.get(PROVIDERS[provider][1]) or model.get('api_key'))
+                    if PROVIDERS[provider][1] else False
+                ),
                 providers=entries)
 
 
@@ -191,6 +215,8 @@ def create_settings_blueprint(login_required, restart_hermes=None):
 
         api_key = payload.get('api_key')
         api_key = api_key.strip() if isinstance(api_key, str) else ''
+        if api_key and not PROVIDERS[provider][1]:
+            return jsonify(error='This provider does not use an API key'), 400
         if api_key and ('\n' in api_key or '\r' in api_key or len(api_key) > 5000):
             return jsonify(error='Provider key is invalid'), 400
         env_name = CUSTOM_KEY if provider in ('custom', 'ninerouter') else PROVIDERS[provider][1]

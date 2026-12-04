@@ -160,6 +160,9 @@ export API_SERVER_KEY="${HERMES_API_SERVER_KEY:-}"
 export HERMES_API_SERVER_KEY="$API_SERVER_KEY"
 
 mkdir -p "$HERMES_HOME_DIR" && chmod 700 "$HERMES_HOME_DIR"
+"$PANEL_DIR/.venv/bin/python" "$SCRIPT_DIR/configure_hermes_ollama.py" \
+    --config "$HERMES_HOME_DIR/config.yaml" \
+    --base-url "http://${OLLAMA_HOST%/}/v1"
 if [ -f "$HERMES_HOME_DIR/.env" ]; then
     tmp="$(mktemp "$HERMES_HOME_DIR/.env.XXXXXX")"
     grep -v -E '^(API_SERVER_ENABLED|API_SERVER_HOST|API_SERVER_PORT|API_SERVER_KEY|HERMES_API_SERVER_KEY)=' "$HERMES_HOME_DIR/.env" > "$tmp" || true

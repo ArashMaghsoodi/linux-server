@@ -12,6 +12,11 @@ from urllib.parse import urlsplit
 
 from flask import Blueprint, Response, current_app, jsonify, request, stream_with_context
 
+try:
+    from ..conversation_titles import TitleGenerationError, generate_conversation_title
+except ImportError:
+    from conversation_titles import TitleGenerationError, generate_conversation_title
+
 from .database import AgentPlatformDatabase, resolve_database_path
 from .browser import (
     BrowserSession,
@@ -734,6 +739,13 @@ def create_agents_blueprint(login_required):
         except AgentInputError as error:
             return jsonify(error=str(error)), error.status_code
         try:
+            allowed_hosts = normalize_agent_allowed_hosts(payload.get("allowed_hosts", []))
+            approved_actions = normalize_agent_approved_actions(
+                payload.get("approved_actions", [])
+            )
+        except AgentInputError as error:
+            return jsonify(error=str(error)), error.status_code
+        try:
             provider = normalize_agent_provider(payload.get("provider", "ollama"))
             model = normalize_agent_model_name(payload.get("model", PRIMARY_MODEL))
             model_parameters = normalize_agent_model_settings(
@@ -756,8 +768,8 @@ def create_agents_blueprint(login_required):
             "context_configuration": json.dumps(payload.get("context_configuration") if isinstance(payload.get("context_configuration"), dict) else {}),
             "capabilities": json.dumps(payload.get("capabilities") if isinstance(payload.get("capabilities"), list) else []),
             "allowed_tools": json.dumps(allowed_tools),
-            "allowed_hosts": json.dumps([]),
-            "approved_actions": json.dumps([]),
+            "allowed_hosts": json.dumps(allowed_hosts),
+            "approved_actions": json.dumps(approved_actions),
             "skills": json.dumps(skills, ensure_ascii=False),
             "memory_settings": json.dumps(payload.get("memory_settings") if isinstance(payload.get("memory_settings"), dict) else {}),
             "autonomy_level": payload.get("autonomy_level") if isinstance(payload.get("autonomy_level"), str) else "bounded",
@@ -959,6 +971,71 @@ def create_agents_blueprint(login_required):
             "created_at": now,
             "updated_at": now,
         }}), 201
+
+    @blueprint.post("/sessions/<session_id>/auto-title")
+    def auto_title_session(session_id):
+        if not re.fullmatch(r"[a-f0-9]{32}", session_id):
+            return jsonify(error="Invalid session id"), 400
+        with closing(database.connect()) as connection:
+            session_row = connection.execute(
+                "SELECT name FROM sessions WHERE id = ?",
+                (session_id,),
+            ).fetchone()
+            if session_row is None:
+                return jsonify(error="Session not found"), 404
+            if session_row["name"] != "New conversation":
+                return jsonify(
+                    error="This conversation already has a title",
+                    code="TITLE_ALREADY_SET",
+                ), 409
+            message_row = connection.execute(
+                "SELECT content, metadata FROM messages "
+                "WHERE session_id = ? AND role = 'user' ORDER BY created_at ASC LIMIT 1",
+                (session_id,),
+            ).fetchone()
+        if message_row is None:
+            return jsonify(
+                error="The conversation has no first message to summarize",
+                code="FIRST_MESSAGE_NOT_FOUND",
+            ), 409
+        first_message = message_row["content"].strip()
+        if not first_message:
+            try:
+                metadata = json.loads(message_row["metadata"] or "{}")
+            except (TypeError, json.JSONDecodeError):
+                metadata = {}
+            attachments = metadata.get("attachments", []) if isinstance(metadata, dict) else []
+            if not attachments:
+                return jsonify(
+                    error="The first message has no text to summarize",
+                    code="FIRST_MESSAGE_NOT_FOUND",
+                ), 409
+            first_message = "The user sent an attachment without accompanying text."
+        try:
+            title = generate_conversation_title(first_message)
+        except TitleGenerationError as error:
+            return jsonify(error=str(error), code="TITLE_GENERATION_FAILED"), 502
+
+        with closing(database.connect()) as connection:
+            cursor = connection.execute(
+                "UPDATE sessions SET name = ?, updated_at = ? "
+                "WHERE id = ? AND name = 'New conversation'",
+                (title, utc_now(), session_id),
+            )
+            connection.commit()
+        if cursor.rowcount == 0:
+            with closing(database.connect()) as connection:
+                session_exists = connection.execute(
+                    "SELECT 1 FROM sessions WHERE id = ?",
+                    (session_id,),
+                ).fetchone()
+            if session_exists is None:
+                return jsonify(error="Session not found"), 404
+            return jsonify(
+                error="This conversation already has a title",
+                code="TITLE_ALREADY_SET",
+            ), 409
+        return jsonify(title=title, generated=True)
 
     @blueprint.get("/sessions/<session_id>/messages")
     def list_messages(session_id):

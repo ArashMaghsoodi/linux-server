@@ -275,7 +275,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-main { min-width:0; min-height:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; }
 .agent-header { min-height:50px; display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
 .agent-header-identity { display:flex; align-items:baseline; gap:10px; min-width:0; }
-.agent-header-identity strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-header-identity strong { display:block; flex:0 1 auto; width:fit-content; max-width:min(240px,40vw); min-width:0; overflow:hidden; white-space:nowrap; text-overflow:clip; }
+.agent-header-identity strong > span { display:inline-block; width:max-content; }
+.agent-header-identity strong.is-overflowing > span { animation:agent-name-marquee 8s linear infinite alternate; will-change:transform; }
+.agent-header-identity strong.is-overflowing:hover > span,.agent-header-identity strong.is-overflowing:focus-visible > span { animation-play-state:paused; }
+.agent-header-identity strong.is-overflowing:focus-visible { outline:1px solid var(--accent-2); outline-offset:2px; }
+@keyframes agent-name-marquee {
+  0%,12% { transform:translateX(0); }
+  88%,100% { transform:translateX(var(--agent-name-overflow)); }
+}
 .agent-messages { min-height:0; overflow-x:hidden; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:8px; }
 .agent-message { max-width:82%; border:1px solid var(--line); border-radius:7px; padding:9px 11px; white-space:pre-wrap; }
 .agent-message.user { align-self:flex-end; background:#162024; }
@@ -317,6 +325,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (prefers-reduced-motion:reduce) {
   .agent-workspace,.agent-sidebar,.agent-panel-header,.agent-panel-title,.agent-sidebar-content,
   .agent-sidebar.is-collapsed .agent-panel-title,.agent-sidebar.is-collapsed .agent-sidebar-content { transition:none; }
+  .agent-header-identity strong.is-overflowing { overflow-x:auto; scrollbar-width:thin; }
+  .agent-header-identity strong.is-overflowing > span { animation:none; transform:none; }
 }
 
 /* Forms */
@@ -504,6 +514,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .assistant-sidebar.settings-open .assistant-settings-panel { max-height:480px; padding:11px; border-bottom-color:var(--line); opacity:1; transform:translateY(0); visibility:visible; transition:max-height .28s ease, padding .28s ease, opacity .2s ease .04s, transform .2s ease .04s, border-color .28s ease, visibility 0s; }
 .assistant-settings-title { color:#718083; font-size:9px; font-weight:700; letter-spacing:.13em; text-transform:uppercase; margin-bottom:9px; }
 .assistant-settings-row { display:flex; gap:5px; margin-bottom:6px; }
+.assistant-provider-hint { color:#879598; font-size:10px; line-height:1.4; margin:0 0 7px; }
 .assistant-api-key-control { position:relative; flex:1; min-width:0; }
 .assistant-api-key-control .field { padding-right:36px; }
 .assistant-api-key-toggle { position:absolute; top:50%; right:4px; width:28px; height:28px; display:grid; place-items:center; transform:translateY(-50%); padding:0; border:0; background:transparent; color:#728084; cursor:pointer; }
@@ -926,7 +937,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
                 <div class="assistant-sidebar-header"><div class="assistant-sidebar-title">Sessions</div><div class="assistant-sidebar-actions"><button aria-label="New chat" class="assistant-sidebar-toggle assistant-new-chat" id="new-chat-btn" title="New chat" type="button"><span data-lucide="plus"></span></button><button aria-label="Collapse sidebar" class="assistant-sidebar-toggle" id="sidebar-toggle-btn" title="Collapse sidebar" type="button"><span data-lucide="chevronLeft"></span></button></div></div>
                 <div class="assistant-session-list" id="assistant-session-list"><div class="assistant-session-empty">No sessions loaded</div></div>
                 <div class="assistant-sidebar-divider"></div>
-                <div class="assistant-settings-panel"><div class="assistant-settings-title">Provider settings</div><div class="assistant-settings-row"><div class="provider-select-wrap"><select aria-label="Provider" class="field" id="assistant-provider-select"></select><span aria-hidden="true" class="provider-select-chevron"><span data-lucide="chevronDown"></span></span></div></div><div class="assistant-settings-row" hidden id="assistant-base-url-row"><input aria-label="Base URL" class="field" id="assistant-base-url" placeholder="Base URL" type="url"></div><div class="assistant-settings-row"><div class="assistant-api-key-control"><input aria-label="API key" autocomplete="off" class="field" id="assistant-api-key" placeholder="API key or token" type="password"><button aria-label="Show API key" class="assistant-api-key-toggle" id="assistant-api-key-toggle" title="Show API key" type="button"><span data-lucide="eye"></span></button></div></div><div class="assistant-settings-row assistant-model-fetch-row"><div class="model-combo" id="assistant-model-combo"><div class="model-combo-control"><input aria-autocomplete="list" aria-controls="assistant-model-list" aria-expanded="false" autocomplete="off" class="field" id="assistant-model" placeholder="Model ID" role="combobox" spellcheck="false" type="text"><button aria-label="Show fetched models" class="model-combo-toggle" hidden id="assistant-model-toggle" tabindex="-1" type="button"><span data-lucide="chevronDown"></span></button></div><div class="model-combo-list" hidden id="assistant-model-list" role="listbox"></div></div><button class="btn" id="assistant-fetch-btn" type="button"><span data-lucide="refreshCw"></span><span>Fetch</span></button></div><div class="assistant-settings-actions"><button class="btn btn-start btn-grow" id="assistant-save-btn" type="button">Save &amp; restart</button><button class="btn" id="assistant-cancel-btn" type="button">Cancel</button></div>
+                <div class="assistant-settings-panel"><div class="assistant-settings-title">Provider settings</div><div class="assistant-settings-row"><div class="provider-select-wrap"><select aria-label="Provider" class="field" id="assistant-provider-select"></select><span aria-hidden="true" class="provider-select-chevron"><span data-lucide="chevronDown"></span></span></div></div><div aria-live="polite" class="assistant-provider-hint" hidden id="assistant-provider-hint" role="status">Uses models installed on this server's Ollama daemon. No API key is required.</div><div class="assistant-settings-row" hidden id="assistant-base-url-row"><input aria-label="Base URL" class="field" id="assistant-base-url" placeholder="Base URL" type="url"></div><div class="assistant-settings-row" id="assistant-api-key-row"><div class="assistant-api-key-control"><input aria-label="API key" autocomplete="off" class="field" id="assistant-api-key" placeholder="API key or token" type="password"><button aria-label="Show API key" class="assistant-api-key-toggle" id="assistant-api-key-toggle" title="Show API key" type="button"><span data-lucide="eye"></span></button></div></div><div class="assistant-settings-row assistant-model-fetch-row"><div class="model-combo" id="assistant-model-combo"><div class="model-combo-control"><input aria-autocomplete="list" aria-controls="assistant-model-list" aria-expanded="false" autocomplete="off" class="field" id="assistant-model" placeholder="Model ID" role="combobox" spellcheck="false" type="text"><button aria-label="Show fetched models" class="model-combo-toggle" hidden id="assistant-model-toggle" tabindex="-1" type="button"><span data-lucide="chevronDown"></span></button></div><div class="model-combo-list" hidden id="assistant-model-list" role="listbox"></div></div><button class="btn" id="assistant-fetch-btn" type="button"><span data-lucide="refreshCw"></span><span>Fetch</span></button></div><div class="assistant-settings-actions"><button class="btn btn-start btn-grow" id="assistant-save-btn" type="button">Save &amp; restart</button><button class="btn" id="assistant-cancel-btn" type="button">Cancel</button></div>
             </div>
                 <div class="assistant-sidebar-footer"><button class="btn btn-start" id="providers-btn" type="button">Providers</button><button aria-label="Providers" class="assistant-rail-btn" id="rail-providers-btn" title="Providers" type="button"><span data-lucide="slidersHorizontal"></span></button></div>
               </aside>
@@ -961,7 +972,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
                 </div>
               </aside>
               <main class="agent-main">
-                <div class="agent-header"><div class="agent-header-identity"><strong id="agent-name">Select an agent</strong><span class="log-meta" id="agent-model">—</span><select aria-label="Model for new messages" class="field agent-chat-model" disabled id="agent-chat-model"></select></div><button aria-label="Start a new chat" class="btn btn-compact" id="agent-new-chat" title="New chat" type="button"><span data-lucide="plus"></span><span>New chat</span></button></div>
+                <div class="agent-header"><div class="agent-header-identity"><strong id="agent-name" title="Select an agent"><span id="agent-name-text">Select an agent</span></strong><span class="log-meta" id="agent-model">—</span><select aria-label="Model for new messages" class="field agent-chat-model" disabled id="agent-chat-model"></select></div><button aria-label="Start a new chat" class="btn btn-compact" id="agent-new-chat" title="New chat" type="button"><span data-lucide="plus"></span><span>New chat</span></button></div>
                 <div class="agent-messages" id="agent-messages"></div>
                 <div aria-live="polite" class="assistant-activity" id="agent-activity" role="status"></div>
                 <div aria-label="Agent permission request" aria-live="polite" class="agent-approval" hidden id="agent-approval" role="region"></div>
@@ -1008,12 +1019,12 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
     <div>
       <p class="section-kicker">Personal agent</p>
       <h2 id="agent-settings-title">Agent Settings</h2>
-      <p class="agent-settings-description" id="agent-settings-description">Configure this agent's name, instructions, skills, and models.</p>
+      <p class="agent-settings-description" id="agent-settings-description">Configure this agent's name, instructions, skills, models, and permissions.</p>
     </div>
     <button aria-label="Close Agent Settings" class="btn btn-compact" id="agent-settings-close" type="button"><span data-lucide="x"></span></button>
   </header>
   <div class="agent-settings-content" id="agent-settings-content">
-    <label class="field-group"><span class="field-label">Name</span><input autofocus class="field" id="agent-edit-name"></label>
+    <label class="field-group"><span class="field-label">Name</span><input autofocus class="field" id="agent-edit-name" maxlength="120" required></label>
     <label class="field-group"><span class="field-label">System prompt</span><textarea class="field" id="agent-edit-prompt" rows="7"></textarea></label>
     <label class="field-group"><span class="field-label">Hermes provider slug</span><input autocomplete="off" class="field" id="agent-edit-provider" maxlength="64" placeholder="openai" spellcheck="false"></label>
     <span class="agent-skill-hint">Used by Hermes Agent runtime. Set this to a provider configured in Hermes.</span>
@@ -1051,7 +1062,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
     </div>
   </div>
   <div class="agent-settings-dialog-actions">
-    <button class="btn btn-delete" id="agent-delete" type="button">Delete agent</button>
+    <button class="btn btn-delete" hidden id="agent-delete" type="button">Delete agent</button>
     <div class="agent-settings-dialog-actions-end">
       <button class="btn" id="agent-settings-cancel" type="button">Cancel</button>
       <button class="btn btn-start" id="agent-save" type="submit">Save settings</button>
@@ -1160,6 +1171,7 @@ const PROVIDER_FALLBACK = [
     { id: 'deepseek', name: 'DeepSeek' },
     { id: 'groq', name: 'Groq' },
     { id: 'copilot', name: 'GitHub Copilot' },
+    { id: 'ollama', name: 'Ollama' },
     { id: 'ninerouter', name: '9Router' },
     { id: 'custom', name: 'Custom OpenAI-Compatible' },
 ];
@@ -1268,6 +1280,7 @@ const state = {
         runtime: 'hermes',
         selectedId: '',
         settingsAgentId: '',
+        settingsMode: 'edit',
         sessionId: '',
         newChat: false,
         agents: [],
@@ -1312,6 +1325,37 @@ const state = {
 
 /* 2. Helpers ---------------------------------------------------------------- */
 const $ = id => document.getElementById(id);
+
+function syncAgentNameMarquee() {
+    const name = $('agent-name');
+    const text = $('agent-name-text');
+    const overflow = text.scrollWidth - name.clientWidth;
+    const isOverflowing = overflow > 1;
+    name.classList.toggle('is-overflowing', isOverflowing);
+    if (isOverflowing) {
+        name.style.setProperty('--agent-name-overflow', `-${overflow}px`);
+        name.setAttribute('tabindex', '0');
+    } else {
+        name.style.removeProperty('--agent-name-overflow');
+        name.removeAttribute('tabindex');
+    }
+}
+
+function setAgentName(value) {
+    const name = $('agent-name');
+    const text = String(value || '');
+    $('agent-name-text').textContent = text;
+    name.title = text;
+    syncAgentNameMarquee();
+}
+
+if (typeof ResizeObserver !== 'undefined') {
+    const agentNameResizeObserver = new ResizeObserver(syncAgentNameMarquee);
+    agentNameResizeObserver.observe($('agent-name'));
+    agentNameResizeObserver.observe($('agent-name-text'));
+} else {
+    window.addEventListener('resize', syncAgentNameMarquee);
+}
 
 /** Build a DOM node. `html` is for trusted static markup only (icons); everything else uses textContent. */
 function h(tag, attrs = {}, ...children) {
@@ -4357,20 +4401,21 @@ async function createSession(title, autoTitle) {
     return created;
 }
 
-function titleFromMessage(text) {
-    text = assistantTextContent(text);
-    const line = text.split('\n').map(part => part.trim()).find(Boolean) || DEFAULT_CHAT_TITLE;
-    const compact = line.replace(/\s+/g, ' ');
-    return compact.length > 48 ? `${compact.slice(0, 47)}…` : compact;
-}
-
 /** After a turn: give a placeholder-titled chat a name from its first message, then refresh the list. */
-async function finalizeSessionTurn(sessionId, replied, firstMessage) {
+async function finalizeSessionTurn(sessionId, replied) {
     if (replied && assistant.autoTitle && sessionId === assistant.sessionId) {
         assistant.autoTitle = false;
         try {
-            await assistantApi('PATCH', `/api/assistant/sessions/${encodeURIComponent(sessionId)}`, { title: titleFromMessage(firstMessage) });
-        } catch { /* keep the placeholder title */ }
+            await assistantApi(
+                'POST',
+                `/api/assistant/sessions/${encodeURIComponent(sessionId)}/auto-title`,
+                {},
+            );
+        } catch (error) {
+            if (error.data?.code !== 'TITLE_ALREADY_SET') {
+                showToast(`Could not generate an AI title: ${error.message}`, 'error');
+            }
+        }
     }
     await loadSessions();
 }
@@ -4421,6 +4466,10 @@ function renderProviderOptions(providers, selected) {
 function updateProviderFields() {
     const provider = $('assistant-provider-select').value;
     $('assistant-base-url-row').hidden = provider !== 'custom';
+    const usesLocalOllama = provider === 'ollama';
+    $('assistant-api-key-row').hidden = usesLocalOllama;
+    $('assistant-provider-hint').hidden = !usesLocalOllama;
+    if (usesLocalOllama) $('assistant-api-key').value = '';
     const entry = assistant.providers.find(p => p.id === provider);
     $('assistant-api-key').placeholder = entry?.key_configured ? 'API key saved - leave blank to keep' : 'API Key or Token';
 }
@@ -4740,7 +4789,7 @@ async function saveProvider() {
             await apiJson('/api/assistant/settings/model', jsonOptions('POST', {
                 provider,
                 base_url: provider === 'custom' ? $('assistant-base-url').value.trim() : '',
-                api_key: $('assistant-api-key').value.trim(),
+                api_key: provider === 'ollama' ? '' : $('assistant-api-key').value.trim(),
                 model: $('assistant-model').value.trim(),
             }, { 'X-CSRF-Token': await assistantCsrf() }), 'Save failed');
             $('assistant-api-key').value = '';
@@ -4927,7 +4976,7 @@ async function sendMessage(reuseLastUserMessage = false) {
         if (!reuseLastUserMessage) {
             if (!assistant.sessionId) {
                 try {
-                    await createSession(titleFromMessage(content), false);
+                    await createSession(DEFAULT_CHAT_TITLE, true);
                     loadSessions();   // list the new chat right away
                 } catch (error) {
                     showToast(`This chat won't be saved to history: ${error.message}`, 'error');
@@ -4987,7 +5036,7 @@ async function sendMessage(reuseLastUserMessage = false) {
         }
         setBusy(!!assistant.abort);
         if (assistantRequestWasAborted) checkAssistantHealth();
-        if (sessionForRequest) await finalizeSessionTurn(sessionForRequest, progress.started, content);
+        if (sessionForRequest) await finalizeSessionTurn(sessionForRequest, progress.started);
     }
 }
 
@@ -5437,22 +5486,63 @@ function populateAgentSettings(agent) {
     renderAgentModelCapsules();
 }
 
+async function loadAgentSettingsTools() {
+    const catalog = await apiJson('/api/agents/tools', {}, 'Could not load available tools');
+    if (!catalog.tools || typeof catalog.tools !== 'object' || Array.isArray(catalog.tools)) {
+        throw new Error('Available tool settings are invalid.');
+    }
+    state.agents.tools = Object.values(catalog.tools);
+}
+
+function configureAgentSettingsDialog({ creating }) {
+    $('agent-settings-title').textContent = creating ? 'New agent' : 'Agent Settings';
+    $('agent-settings-description').textContent = creating
+        ? 'Set up the agent’s identity, instructions, models, and permissions.'
+        : 'Configure this agent’s name, instructions, skills, models, and permissions.';
+    $('agent-delete').hidden = creating;
+    $('agent-save').textContent = creating ? 'Create agent' : 'Save settings';
+}
+
+async function openNewAgentSettings() {
+    try {
+        await Promise.all([loadAgentSettingsTools(), loadAgentModels()]);
+        state.agents.settingsAgentId = '';
+        state.agents.settingsMode = 'create';
+        const defaultModel = state.agents.availableModels[0] || 'qwen3.5:2b';
+        populateAgentSettings({
+            name: '',
+            system_prompt: 'You are a configurable personal AI agent.',
+            provider: 'ollama',
+            model: defaultModel,
+            model_parameters: JSON.stringify({ selected_models: [defaultModel] }),
+            capabilities: ['reasoning', 'memory'],
+            skills: '[]',
+            allowed_tools: '[]',
+            allowed_hosts: '[]',
+            approved_actions: '[]',
+        });
+        configureAgentSettingsDialog({ creating: true });
+        $('agent-settings-dialog').showModal();
+        $('agent-edit-name').focus();
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
 async function openAgentSettings(agentId) {
     try {
-        const [data, catalog] = await Promise.all([
+        const [data] = await Promise.all([
             apiJson(
                 `/api/agents/registry/${encodeURIComponent(agentId)}`,
                 {},
                 'Could not load agent settings',
             ),
-            apiJson('/api/agents/tools', {}, 'Could not load available tools'),
+            loadAgentSettingsTools(),
         ]);
-        if (!catalog.tools || typeof catalog.tools !== 'object' || Array.isArray(catalog.tools)) {
-            throw new Error('Available tool settings are invalid.');
-        }
-        state.agents.tools = Object.values(catalog.tools);
         populateAgentSettings(data.agent);
         state.agents.settingsAgentId = agentId;
+        state.agents.settingsMode = 'edit';
+        configureAgentSettingsDialog({ creating: false });
         $('agent-settings-dialog').showModal();
     } catch (error) {
         showToast(error.message, 'error');
@@ -5481,7 +5571,7 @@ async function selectAgent(agentId) {
         ]);
         const agent = agentData.agent;
         state.agents.sessions = sessionsData.sessions || [];
-        $('agent-name').textContent = agent.name;
+        setAgentName(agent.name);
         $('agent-model').textContent = agent.provider || '';
         populateAgentSettings(agent);
         if (state.agents.sessions.length) {
@@ -5625,31 +5715,18 @@ async function openAgentSession(sessionId) {
     }
 }
 
-async function createAgent() {
-    const name = window.prompt('Agent name');
-    if (!name?.trim()) return;
-    try {
-        await apiJson('/api/agents/registry', jsonOptions('POST', {
-            name: name.trim(),
-            system_prompt: 'You are a configurable personal AI agent.',
-            capabilities: ['reasoning', 'memory'],
-            skills: [],
-        }), 'Could not create agent');
-        await openAgentsTab();
-        showToast('Agent created.');
-    } catch (error) {
-        showToast(error.message, 'error');
-    }
-}
-
 async function saveAgentSettings() {
+    const isCreating = state.agents.settingsMode === 'create';
     const agentId = state.agents.settingsAgentId;
-    if (!agentId) return;
+    if (!isCreating && !agentId) return;
+    const saveButton = $('agent-save');
+    if (saveButton.disabled) return;
+    saveButton.disabled = true;
     try {
-        const primaryModel = agentId === state.agents.selectedId
+        const primaryModel = !isCreating && agentId === state.agents.selectedId
             ? state.agents.chatModel
             : state.agents.models[0];
-        const data = await apiJson(`/api/agents/registry/${encodeURIComponent(agentId)}`, jsonOptions('PUT', {
+        const settings = {
             name: $('agent-edit-name').value.trim(),
             system_prompt: $('agent-edit-prompt').value,
             provider: $('agent-edit-provider').value.trim(),
@@ -5664,12 +5741,30 @@ async function saveAgentSettings() {
                 ...state.agents.modelParameters,
                 selected_models: state.agents.models,
             },
-        }), 'Could not save agent');
+        };
+        const data = isCreating
+            ? await apiJson('/api/agents/registry', jsonOptions('POST', {
+                ...settings,
+                capabilities: ['reasoning', 'memory'],
+            }), 'Could not create agent')
+            : await apiJson(
+                `/api/agents/registry/${encodeURIComponent(agentId)}`,
+                jsonOptions('PUT', settings),
+                'Could not save agent',
+            );
         const savedAgent = data.agent;
+        if (isCreating) {
+            state.agents.agents.push(savedAgent);
+            renderAgentList();
+            $('agent-settings-dialog').close();
+            await selectAgent(savedAgent.id);
+            showToast('Agent created.');
+            return;
+        }
         state.agents.agents = state.agents.agents.map(agent =>
             agent.id === agentId ? { ...agent, ...savedAgent } : agent);
         if (state.agents.selectedId === agentId) {
-            $('agent-name').textContent = savedAgent.name;
+            setAgentName(savedAgent.name);
             $('agent-model').textContent = savedAgent.provider;
             const parameters = JSON.parse(savedAgent.model_parameters || '{}');
             state.agents.provider = savedAgent.provider;
@@ -5686,6 +5781,8 @@ async function saveAgentSettings() {
         showToast('Agent settings saved.');
     } catch (error) {
         showToast(error.message, 'error');
+    } finally {
+        saveButton.disabled = false;
     }
 }
 
@@ -6029,6 +6126,27 @@ async function readAgentReplyStream(response, reply, progress) {
     if (buffer.trim()) processEvent(buffer);
 }
 
+async function autoTitleAgentSession(sessionId, agentId) {
+    try {
+        const data = await apiJson(
+            `/api/agents/sessions/${encodeURIComponent(sessionId)}/auto-title`,
+            jsonOptions('POST', {}),
+            'Could not generate an AI title',
+        );
+        if (typeof data.title !== 'string' || !data.title.trim()) {
+            throw new Error('The server returned an invalid title.');
+        }
+        if (state.agents.selectedId === agentId) {
+            state.agents.sessions = state.agents.sessions.map(session =>
+                session.id === sessionId ? { ...session, name: data.title } : session);
+            renderAgentList();
+        }
+    } catch (error) {
+        if (error.data?.code === 'TITLE_ALREADY_SET') return;
+        showToast(`Could not generate an AI title: ${error.message}`, 'error');
+    }
+}
+
 function regenerateAgentMessage(index) {
     const messages = state.agents.messages;
     const message = messages[index];
@@ -6040,6 +6158,8 @@ function regenerateAgentMessage(index) {
 async function sendAgentMessage({ regenerate = false, previousMessage = null } = {}) {
     if (state.agents.request) return;
     const input = $('agent-input');
+    const agentIdForRequest = state.agents.selectedId;
+    const isNewConversation = !state.agents.sessionId;
     const content = regenerate
         ? [...state.agents.messages].reverse().find(message => message.role === 'user')?.content || ''
         : serializeAgentInput().trim();
@@ -6096,6 +6216,7 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
         if ((state.agents.sessionId === active.sessionId || !active.sessionId)
             && !updateThinkingIndicatorStatus(reply, reply.statusText)) renderAgentMessages();
     }, 900);
+    let firstMessagePersisted = false;
     try {
         if (!active.sessionId) {
             const created = await createAgentSession(controller.signal);
@@ -6130,6 +6251,7 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
             const message = typeof data.error === 'string' ? data.error : 'Could not send message';
             throw new Error(message);
         }
+        firstMessagePersisted = !regenerate;
         if (controller.signal.aborted || !state.agents.messages.includes(reply)) {
             throw new DOMException('Request stopped', 'AbortError');
         }
@@ -6181,6 +6303,9 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
         if (state.agents.request === active) {
             state.agents.request = null;
             setAgentComposerBusy(false);
+        }
+        if (isNewConversation && firstMessagePersisted && active.sessionId) {
+            void autoTitleAgentSession(active.sessionId, agentIdForRequest);
         }
     }
 }
@@ -6523,7 +6648,7 @@ function bindEvents() {
         sendTerminalMessage({ type: 'input', data: '\x03' });
         state.terminal.instance?.focus();
     });
-    $('agent-create-btn').addEventListener('click', createAgent);
+    $('agent-create-btn').addEventListener('click', openNewAgentSettings);
     $('agent-search').addEventListener('input', renderAgentList);
     $('agent-settings-form').addEventListener('submit', event => {
         event.preventDefault();
@@ -6533,6 +6658,7 @@ function bindEvents() {
     $('agent-settings-cancel').addEventListener('click', () => $('agent-settings-dialog').close());
     $('agent-settings-dialog').addEventListener('close', () => {
         state.agents.settingsAgentId = '';
+        state.agents.settingsMode = 'edit';
     });
     $('agent-delete').addEventListener('click', deleteAgent);
     $('agent-skill-add').addEventListener('click', addAgentSkill);
