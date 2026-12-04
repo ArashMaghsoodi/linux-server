@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS agents (
     context_configuration TEXT NOT NULL DEFAULT '{}',
     capabilities TEXT NOT NULL DEFAULT '[]',
     allowed_tools TEXT NOT NULL DEFAULT '[]',
+    allowed_hosts TEXT NOT NULL DEFAULT '[]',
+    approved_actions TEXT NOT NULL DEFAULT '[]',
     skills TEXT NOT NULL DEFAULT '[]',
     memory_settings TEXT NOT NULL DEFAULT '{}',
     autonomy_level TEXT NOT NULL DEFAULT 'bounded',
@@ -188,6 +190,14 @@ class AgentPlatformDatabase:
             if "skills" not in columns:
                 connection.execute(
                     "ALTER TABLE agents ADD COLUMN skills TEXT NOT NULL DEFAULT '[]'"
+                )
+            if "approved_actions" not in columns:
+                connection.execute(
+                    "ALTER TABLE agents ADD COLUMN approved_actions TEXT NOT NULL DEFAULT '[]'"
+                )
+            if "allowed_hosts" not in columns:
+                connection.execute(
+                    "ALTER TABLE agents ADD COLUMN allowed_hosts TEXT NOT NULL DEFAULT '[]'"
                 )
         finally:
             connection.close()

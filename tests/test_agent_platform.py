@@ -263,6 +263,8 @@ class AgentPlatformTests(unittest.TestCase):
         finally:
             connection.close()
         self.assertIn("skills", columns)
+        self.assertIn("allowed_hosts", columns)
+        self.assertIn("approved_actions", columns)
 
     def test_unknown_capability_is_rejected(self):
         response = self.client.post(
@@ -280,6 +282,8 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertEqual(created.status_code, 201)
         agent_id = created.json["agent"]["id"]
         self.assertEqual(json.loads(created.json["agent"]["allowed_tools"]), [])
+        self.assertEqual(json.loads(created.json["agent"]["allowed_hosts"]), [])
+        self.assertEqual(json.loads(created.json["agent"]["approved_actions"]), [])
 
         catalog = self.client.get("/api/agents/tools")
         self.assertEqual(catalog.status_code, 200)
@@ -304,6 +308,28 @@ class AgentPlatformTests(unittest.TestCase):
         )
         self.assertEqual(malformed.status_code, 400)
 
+        permissions = self.client.put(
+            f"/api/agents/registry/{agent_id}",
+            json={
+                "allowed_hosts": [" Food.SRU.AC.IR. "],
+                "approved_actions": ["browser_click"],
+            },
+        )
+        self.assertEqual(permissions.status_code, 200)
+        self.assertEqual(
+            json.loads(permissions.json["agent"]["allowed_hosts"]),
+            ["food.sru.ac.ir"],
+        )
+        self.assertEqual(
+            json.loads(permissions.json["agent"]["approved_actions"]),
+            ["browser_click"],
+        )
+        invalid_host = self.client.put(
+            f"/api/agents/registry/{agent_id}",
+            json={"allowed_hosts": ["127.0.0.1"]},
+        )
+        self.assertEqual(invalid_host.status_code, 400)
+
     def test_agent_settings_expose_explicit_tool_grants(self):
         response = self.client.get("/")
         page = response.get_data(as_text=True)
@@ -313,6 +339,10 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertIn("allowed_tools", page)
         self.assertIn("data.tool_start", page)
         self.assertIn("data.tool_result", page)
+        self.assertIn("Allow this time", page)
+        self.assertIn("Add to allow-list", page)
+        self.assertIn("Block", page)
+        self.assertIn('id="agent-allowed-hosts"', page)
 
     def test_agent_settings_persist_multiple_selected_models(self):
         create_response = self.client.post(
@@ -355,13 +385,31 @@ class AgentPlatformTests(unittest.TestCase):
 
     def test_agent_model_suggestions_use_installed_ollama_models(self):
         lifecycle = Mock()
-        lifecycle.provider.models.return_value = {"zeta:latest", "alpha:7b"}
+        lifecycle.provider.models.return_value = {
+            "zeta:latest",
+            "alpha:7b",
+            VISION_MODEL,
+        }
         client = self._create_agent_client(lifecycle)
 
         response = client.get("/api/agents/models")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json["models"], ["alpha:7b", "zeta:latest"])
+        self.assertEqual(
+            response.json["models"],
+            sorted(["alpha:7b", "zeta:latest", VISION_MODEL], key=str.casefold),
+        )
+        self.assertIn(VISION_MODEL, response.json["models"])
+
+    def test_agent_model_suggestions_remain_in_the_open_settings_dialog(self):
+        response = self.client.get("/")
+        page = response.get_data(as_text=True)
+
+        open_model_list = page.split("function openAgentModelList()", 1)[1].split(
+            "\nfunction ", 1
+        )[0]
+        self.assertIn("$('agent-settings-dialog').append(list)", open_model_list)
+        self.assertNotIn("document.body.append(list)", open_model_list)
 
     def test_agent_model_suggestions_report_ollama_errors(self):
         from agent_platform.providers import ProviderError
@@ -384,6 +432,91 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertIn('id="agent-model-list"', page)
         self.assertIn("loadAgentModels()", page)
         self.assertIn("onAgentModelKeydown(event)", page)
+
+    def test_chat_loading_states_use_the_aurora_indicator(self):
+        response = self.client.get("/")
+        page = response.get_data(as_text=True)
+
+        self.assertIn("function renderThinkingIndicator(statusText, message)", page)
+        self.assertIn("renderThinkingIndicator(message.statusText", page)
+        self.assertIn("renderThinkingIndicator(message.statusText", page.split(
+            "function renderAgentMessage", 1
+        )[1])
+        self.assertIn(".thinking-aurora-band", page)
+        self.assertIn(".thinking-indicator-label", page)
+        self.assertIn(".thinking-aurora-band { animation:none; }", page)
+        aurora_style = page.split(".thinking-aurora {", 1)[1].split("}", 1)[0]
+        self.assertIn("border-radius:999px;", aurora_style)
+        self.assertIn("-webkit-mask-image:", aurora_style)
+        self.assertIn("mask-image:", aurora_style)
+        aurora_band_style = page.split(".thinking-aurora-band {", 1)[1].split("}", 1)[0]
+        self.assertIn("filter:blur(2px);", aurora_band_style)
+        self.assertIn(
+            "animation:thinkingAuroraBreathe 4s cubic-bezier(.45,0,.55,1) infinite alternate;",
+            aurora_band_style,
+        )
+        aurora_band_variants = page.split(".thinking-aurora-band:nth-child", 1)[1].split(
+            ".thinking-indicator-label-stack", 1
+        )[0]
+        self.assertNotIn("animation-delay:", aurora_band_variants)
+        indicator = page.split("function renderThinkingIndicator(statusText, message)", 1)[1].split(
+            "function openAssistantImagePreview", 1
+        )[0]
+        self.assertIn("indicator.append(aurora, labelStack)", indicator)
+        self.assertIn(".thinking-indicator.is-entering", page)
+        self.assertIn(".thinking-indicator.is-exiting", page)
+        self.assertIn(".thinking-indicator-label.is-entering", page)
+        self.assertIn(".thinking-indicator-label.is-leaving", page)
+        self.assertIn("function updateThinkingIndicatorStatus(message, statusText)", page)
+        self.assertIn("updateThinkingIndicatorStatus(reply, reply.statusText)", page)
+        agent_status = page.split("function setAgentReplyStatus", 1)[1].split(
+            "function renderAgentApproval", 1
+        )[0]
+        self.assertIn("updateThinkingIndicatorStatus(reply, statusText)", agent_status)
+        self.assertIn(
+            "&& !updateThinkingIndicatorStatus(reply, statusText)) renderAgentMessages()",
+            agent_status,
+        )
+        self.assertNotIn("Loading the model and preparing your response…", page)
+
+    def test_agent_tool_activity_labels_describe_the_current_action(self):
+        from agent_platform.blueprint import agent_tool_activity_label
+
+        self.assertEqual(
+            agent_tool_activity_label(
+                "browser_navigate",
+                {"url": "https://food.sru.ac.ir/menu"},
+            ),
+            "Opening food.sru.ac.ir",
+        )
+        self.assertEqual(
+            agent_tool_activity_label("browser_screenshot", {}),
+            "Capturing screenshot…",
+        )
+        self.assertEqual(
+            agent_tool_activity_label(
+                "browser_fill",
+                {"label": "Email", "value": "private@example.com"},
+            ),
+            "Filling Email",
+        )
+
+    def test_assistant_message_bubbles_have_a_minimum_height(self):
+        response = self.client.get("/")
+        page = response.get_data(as_text=True)
+
+        self.assertIn("min-height:40px;", page.split(".assistant-message {", 1)[1].split("}", 1)[0])
+
+    def test_agent_assistant_messages_are_not_rendered_as_bubbles(self):
+        response = self.client.get("/")
+        page = response.get_data(as_text=True)
+        agent_assistant_style = page.split(".agent-message.assistant {", 1)[1].split("}", 1)[0]
+
+        self.assertIn("background:transparent;", agent_assistant_style)
+        self.assertIn("border:0;", agent_assistant_style)
+        self.assertIn("min-height:0;", agent_assistant_style)
+        self.assertIn("padding:0;", agent_assistant_style)
+        self.assertIn(".assistant-chat .assistant-message.assistant", page)
 
     def test_ollama_provider_uses_configured_host(self):
         response = Mock()
@@ -569,6 +702,44 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertEqual([message["role"] for message in saved], ["user", "assistant"])
         self.assertEqual(saved[-1]["content"], "Hello there")
 
+    def test_agent_with_no_tools_reports_empty_thinking_only_response(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.return_value = iter([{
+            "type": "thinking",
+            "delta": "I should use browser navigation.",
+        }])
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Text Only Agent"},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Browser request"},
+        ).json["session"]
+
+        response = client.post(
+            f"/api/agents/sessions/{session['id']}/messages",
+            json={"content": "Open food.sru.ac.ir and tell me what you see.", "stream": True},
+            headers={"X-Agent-Request-Id": "empty-thinking-only-1"},
+            buffered=True,
+        )
+
+        events = [
+            json.loads(line[6:])
+            for line in response.get_data(as_text=True).splitlines()
+            if line.startswith("data: {")
+        ]
+        self.assertIn({"thinking": "I should use browser navigation."}, events)
+        self.assertIn("no final response or tool call", events[-1]["error"])
+        self.assertNotIn("data: [DONE]", response.get_data(as_text=True))
+        self.assertIn(
+            "application-enforced user permission",
+            lifecycle.primary_chat_stream.call_args.args[0][0]["content"],
+        )
+        saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
+        self.assertEqual([message["role"] for message in saved], ["user"])
+
     def test_agent_streaming_executes_granted_tools_and_returns_results_to_model(self):
         lifecycle = Mock()
         lifecycle.primary_chat_stream.side_effect = [
@@ -614,6 +785,8 @@ class AgentPlatformTests(unittest.TestCase):
             if line.startswith("data: {")
         ]
         self.assertTrue(any("tool_start" in event for event in events))
+        tool_start = next(event["tool_start"] for event in events if "tool_start" in event)
+        self.assertEqual(tool_start["label"], "Searching the web…")
         search.assert_called_once_with("safe query", count=2)
         self.assertTrue(any(event.get("tool_result", {}).get("ok") for event in events), events)
         self.assertEqual([event["delta"] for event in events if "delta" in event], ["Here are the sources."])
@@ -628,18 +801,128 @@ class AgentPlatformTests(unittest.TestCase):
         saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
         self.assertEqual(saved[-1]["content"], "Here are the sources.")
 
-    def test_agent_rejects_ungranted_tool_calls(self):
+    def test_ungranted_tool_can_be_allowed_for_this_request(self):
         lifecycle = Mock()
-        lifecycle.primary_chat_stream.return_value = iter([{
-            "type": "tool_calls",
-            "calls": [{
-                "type": "function",
-                "function": {
-                    "name": "web_search",
-                    "arguments": {"query": "should not run"},
-                },
-            }],
-        }])
+        lifecycle.primary_chat_stream.side_effect = [
+            iter([{
+                "type": "tool_calls",
+                "calls": [{
+                    "type": "function",
+                    "function": {
+                        "name": "web_search",
+                        "arguments": {"query": "safe query"},
+                    },
+                }],
+            }]),
+            iter([{"type": "content", "delta": "Here are the sources."}]),
+        ]
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Permission Agent"},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Permission request"},
+        ).json["session"]
+        results = [{"title": "Source", "url": "https://example.com/", "snippet": "Text"}]
+
+        with patch("agent_platform.blueprint.search_web", return_value=results) as search:
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Search the web", "stream": True},
+                headers={"X-Agent-Request-Id": "permission-once"},
+                buffered=False,
+            )
+            events = iter(response.response)
+            next(events)
+            approval_line = next(events).decode("utf-8")
+            approval = json.loads(approval_line.split("data: ", 1)[1])["approval_required"]
+            self.assertEqual(
+                approval["choices"],
+                ["allow_once", "allowlist", "block"],
+            )
+            resolved = client.post(
+                f"/api/agents/approvals/{approval['id']}/allow_once",
+                json={},
+            )
+            remaining = b"".join(events).decode("utf-8")
+
+        self.assertEqual(resolved.status_code, 200)
+        self.assertIn("[DONE]", remaining)
+        search.assert_called_once_with("safe query", count=3)
+        tool_names = {
+            tool["function"]["name"]
+            for tool in lifecycle.primary_chat_stream.call_args_list[0].kwargs["tools"]
+        }
+        self.assertIn("web_search", tool_names)
+        self.assertIn("browser_navigate", tool_names)
+        saved_agent = client.get(f"/api/agents/registry/{agent['id']}").json["agent"]
+        self.assertEqual(json.loads(saved_agent["allowed_tools"]), [])
+
+    def test_ungranted_tool_can_be_added_to_agent_allowlist(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.side_effect = [
+            iter([{
+                "type": "tool_calls",
+                "calls": [{
+                    "type": "function",
+                    "function": {
+                        "name": "web_search",
+                        "arguments": {"query": "safe query"},
+                    },
+                }],
+            }]),
+            iter([{"type": "content", "delta": "Here are the sources."}]),
+        ]
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Persistent Permission Agent"},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Persistent permission"},
+        ).json["session"]
+
+        with patch("agent_platform.blueprint.search_web", return_value=[]) as search:
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Search the web", "stream": True},
+                headers={"X-Agent-Request-Id": "permission-allowlist"},
+                buffered=False,
+            )
+            events = iter(response.response)
+            next(events)
+            approval_line = next(events).decode("utf-8")
+            approval = json.loads(approval_line.split("data: ", 1)[1])["approval_required"]
+            resolved = client.post(
+                f"/api/agents/approvals/{approval['id']}/allowlist",
+                json={},
+            )
+            remaining = b"".join(events).decode("utf-8")
+
+        self.assertEqual(resolved.status_code, 200)
+        self.assertIn("[DONE]", remaining)
+        search.assert_called_once()
+        saved_agent = client.get(f"/api/agents/registry/{agent['id']}").json["agent"]
+        self.assertEqual(json.loads(saved_agent["allowed_tools"]), ["web_search"])
+
+    def test_agent_can_block_an_ungranted_tool_request(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.side_effect = [
+            iter([{
+                "type": "tool_calls",
+                "calls": [{
+                    "type": "function",
+                    "function": {
+                        "name": "web_search",
+                        "arguments": {"query": "should not run"},
+                    },
+                }],
+            }]),
+            iter([{"type": "content", "delta": "I won't search."}]),
+        ]
         client = self._create_agent_client(lifecycle)
         agent = client.post(
             "/api/agents/registry",
@@ -655,16 +938,159 @@ class AgentPlatformTests(unittest.TestCase):
                 f"/api/agents/sessions/{session['id']}/messages",
                 json={"content": "Try a tool", "stream": True},
                 headers={"X-Agent-Request-Id": "tool-call-denied"},
+                buffered=False,
             )
+            events = iter(response.response)
+            next(events)
+            approval_line = next(events).decode("utf-8")
+            approval = json.loads(approval_line.split("data: ", 1)[1])["approval_required"]
+            blocked = client.post(
+                f"/api/agents/approvals/{approval['id']}/block",
+                json={},
+            )
+            remaining = b"".join(events).decode("utf-8")
 
         self.assertEqual(response.status_code, 200)
-        events = [
-            json.loads(line[6:])
-            for line in response.get_data(as_text=True).splitlines()
-            if line.startswith("data: {")
-        ]
-        self.assertIn("not enabled", events[-1]["error"])
+        self.assertEqual(blocked.status_code, 200)
+        self.assertIn("I won't search.", remaining)
         search.assert_not_called()
+        saved_agent = client.get(f"/api/agents/registry/{agent['id']}").json["agent"]
+        self.assertEqual(json.loads(saved_agent["allowed_tools"]), [])
+
+    def test_browser_host_can_be_allowed_for_one_request(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.side_effect = [
+            iter([{
+                "type": "tool_calls",
+                "calls": [{
+                    "type": "function",
+                    "function": {
+                        "name": "browser_navigate",
+                        "arguments": {"url": "https://food.sru.ac.ir"},
+                    },
+                }],
+            }]),
+            iter([{"type": "content", "delta": "The page is open."}]),
+        ]
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Browser Host Agent"},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Host permission"},
+        ).json["session"]
+        browser = Mock()
+        browser.navigate.return_value = {
+            "url": "https://food.sru.ac.ir",
+            "title": "Food portal",
+            "text": "Menu",
+        }
+
+        with patch.dict(os.environ, {"AGENT_BROWSER_ALLOWED_HOSTS": ""}), patch(
+            "agent_platform.browser._resolve_public_address",
+            return_value="203.0.113.1",
+        ), patch(
+            "agent_platform.blueprint.BrowserSession",
+            return_value=browser,
+        ) as browser_factory:
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Open the food portal", "stream": True},
+                headers={"X-Agent-Request-Id": "browser-host-once"},
+                buffered=False,
+            )
+            events = iter(response.response)
+            next(events)
+            approval_line = next(events).decode("utf-8")
+            approval = json.loads(approval_line.split("data: ", 1)[1])["approval_required"]
+            self.assertIn("food.sru.ac.ir", approval["description"])
+            resolved = client.post(
+                f"/api/agents/approvals/{approval['id']}/allow_once",
+                json={},
+            )
+            remaining = b"".join(events).decode("utf-8")
+
+        self.assertEqual(resolved.status_code, 200)
+        self.assertIn("[DONE]", remaining)
+        browser_factory.assert_called_once()
+        self.assertIn(
+            "food.sru.ac.ir",
+            browser_factory.call_args.kwargs["allowed_hosts"],
+        )
+        saved_agent = client.get(f"/api/agents/registry/{agent['id']}").json["agent"]
+        self.assertEqual(json.loads(saved_agent["allowed_hosts"]), [])
+
+    def test_browser_host_can_be_added_to_agent_allowlist(self):
+        lifecycle = Mock()
+        lifecycle.primary_chat_stream.side_effect = [
+            iter([{
+                "type": "tool_calls",
+                "calls": [{
+                    "type": "function",
+                    "function": {
+                        "name": "browser_navigate",
+                        "arguments": {"url": "https://food.sru.ac.ir"},
+                    },
+                }],
+            }]),
+            iter([{"type": "content", "delta": "The page is open."}]),
+        ]
+        client = self._create_agent_client(lifecycle)
+        agent = client.post(
+            "/api/agents/registry",
+            json={"name": "Persistent Browser Host Agent"},
+        ).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Persistent host permission"},
+        ).json["session"]
+        browser = Mock()
+        browser.navigate.return_value = {
+            "url": "https://food.sru.ac.ir",
+            "title": "Food portal",
+            "text": "Menu",
+        }
+
+        with patch.dict(os.environ, {"AGENT_BROWSER_ALLOWED_HOSTS": ""}), patch(
+            "agent_platform.browser._resolve_public_address",
+            return_value="203.0.113.1",
+        ), patch(
+            "agent_platform.blueprint.BrowserSession",
+            return_value=browser,
+        ) as browser_factory:
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Open the food portal", "stream": True},
+                headers={"X-Agent-Request-Id": "browser-host-allowlist"},
+                buffered=False,
+            )
+            events = iter(response.response)
+            next(events)
+            approval_line = next(events).decode("utf-8")
+            approval = json.loads(approval_line.split("data: ", 1)[1])["approval_required"]
+            resolved = client.post(
+                f"/api/agents/approvals/{approval['id']}/allowlist",
+                json={},
+            )
+            remaining = b"".join(events).decode("utf-8")
+
+        self.assertEqual(resolved.status_code, 200)
+        self.assertIn("[DONE]", remaining)
+        self.assertIn(
+            "food.sru.ac.ir",
+            browser_factory.call_args.kwargs["allowed_hosts"],
+        )
+        saved_agent = client.get(f"/api/agents/registry/{agent['id']}").json["agent"]
+        self.assertEqual(
+            json.loads(saved_agent["allowed_hosts"]),
+            ["food.sru.ac.ir"],
+        )
+        self.assertIn(
+            "browser_navigate",
+            json.loads(saved_agent["allowed_tools"]),
+        )
 
     def test_agent_tool_loop_stops_at_round_limit(self):
         tool_call = {
@@ -1003,7 +1429,7 @@ class AgentPlatformTests(unittest.TestCase):
         with self.assertRaisesRegex(ProviderError, "invalid browser field value"):
             normalize_tool_arguments("browser_fill", {"label": "Name", "value": "x" * 1001})
 
-    def test_browser_click_waits_for_explicit_approval(self):
+    def test_browser_click_can_be_added_to_agent_allowlist(self):
         lifecycle = Mock()
         lifecycle.primary_chat_stream.side_effect = [
             iter([{
@@ -1042,7 +1468,7 @@ class AgentPlatformTests(unittest.TestCase):
             approval_event = json.loads(next(events).decode("utf-8").split("data: ", 1)[1])
             approval = approval_event["approval_required"]
             resolved = client.post(
-                f"/api/agents/approvals/{approval['id']}/approve",
+                f"/api/agents/approvals/{approval['id']}/allowlist",
                 json={},
             )
             self.assertEqual(resolved.status_code, 200)
@@ -1052,6 +1478,11 @@ class AgentPlatformTests(unittest.TestCase):
         browser.click.assert_called_once_with("button", "Continue")
         self.assertIn("Done.", remaining)
         browser.close.assert_called_once()
+        saved_agent = client.get(f"/api/agents/registry/{agent['id']}").json["agent"]
+        self.assertEqual(
+            json.loads(saved_agent["approved_actions"]),
+            ["browser_click"],
+        )
 
     def test_browser_click_is_not_run_after_request_cancellation(self):
         lifecycle = Mock()
@@ -1076,7 +1507,10 @@ class AgentPlatformTests(unittest.TestCase):
         ).json["session"]
         browser = Mock()
 
-        with patch("agent_platform.blueprint.BrowserSession", return_value=browser):
+        with patch(
+            "agent_platform.blueprint.BrowserSession",
+            return_value=browser,
+        ) as browser_factory:
             response = client.post(
                 f"/api/agents/sessions/{session['id']}/messages",
                 json={"content": "Delete the item", "stream": True},
@@ -1095,7 +1529,7 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertTrue(stopped.json["stopped"])
         self.assertNotIn("[DONE]", remaining)
         browser.click.assert_not_called()
-        browser.close.assert_called_once()
+        browser_factory.assert_not_called()
         self.assertEqual(client.get("/api/agents/approvals").json["approvals"], [])
 
     def test_browser_screenshot_is_saved_inline_with_agent_response(self):

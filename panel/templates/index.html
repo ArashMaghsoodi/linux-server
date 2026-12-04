@@ -245,6 +245,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-tool-option input { margin:2px 0 0; accent-color:var(--accent); }
 .agent-tool-option strong,.agent-tool-option small { display:block; }
 .agent-tool-option small { margin-top:3px; color:var(--text-3); font-size:10px; line-height:1.4; }
+.agent-action-list { display:grid; gap:6px; margin-top:7px; }
 .agent-list { min-width:0; margin-top:10px; display:grid; gap:5px; }
 .agent-tree-item,.agent-card { min-width:0; }
 .agent-card { width:100%; display:flex; align-items:center; gap:4px; padding:4px; border:1px solid var(--line); border-radius:5px; background:var(--surface-2); color:var(--text); }
@@ -274,7 +275,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-messages { min-height:0; max-height:min(65vh,620px); overflow-x:hidden; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:8px; }
 .agent-message { max-width:82%; border:1px solid var(--line); border-radius:7px; padding:9px 11px; white-space:pre-wrap; }
 .agent-message.user { align-self:flex-end; background:#162024; }
-.agent-message.assistant { align-self:flex-start; background:var(--surface-2); }
+.agent-message.assistant { align-self:flex-start; min-height:0; padding:0; border:0; border-radius:0; background:transparent; }
 .agent-message-group .assistant-message-content.agent-message-content-thinking { width:100%; max-width:100%; }
 .agent-thinking { width:82%; max-width:820px; color:var(--text-2); }
 .agent-thinking summary { display:flex; align-items:center; gap:7px; min-height:28px; color:var(--text-2); cursor:pointer; list-style:none; }
@@ -288,9 +289,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-message-attachment-image { width:42px; height:42px; overflow:hidden; padding:0; border:1px solid var(--line-strong); border-radius:4px; background:var(--surface-2); cursor:zoom-in; }
 .agent-message-attachment-image img { width:100%; height:100%; object-fit:cover; }
 .agent-message-attachment-file { display:inline-flex; align-items:center; gap:5px; padding:4px 7px; border:1px solid var(--line); border-radius:4px; color:var(--text-2); font-size:10px; }
-.agent-approval { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 10px 8px; padding:10px 12px; border:1px solid var(--line-strong); border-radius:6px; background:var(--surface-2); }
+.agent-approval { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:0 10px 8px; padding:10px 12px; border:1px solid var(--line-strong); border-radius:6px; background:var(--surface-2); }
 .agent-approval-description { min-width:0; color:var(--text); font-size:11px; overflow-wrap:anywhere; }
-.agent-approval-actions { display:flex; flex:0 0 auto; gap:6px; }
+.agent-approval-scope { display:block; margin-top:4px; color:var(--text-3); font-size:10px; line-height:1.4; }
+.agent-approval-actions { display:flex; flex:0 0 auto; flex-wrap:wrap; gap:6px; }
 .agent-main .assistant-composer { border-top:1px solid var(--line); padding:10px; display:grid; gap:8px; }
 @media (max-width:980px) {
   .agent-workspace { --agent-sidebar-width:180px; }
@@ -524,9 +526,29 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .assistant-message-image-overlay .lucide-icon { width:21px; height:21px; }
 .assistant-message-image-preview:hover .assistant-message-image-overlay,.assistant-message-image-preview:focus-visible .assistant-message-image-overlay { opacity:1; }
 .assistant-message-image-preview:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.assistant-message { width:fit-content; max-width:100%; min-width:0; padding:0 13px; border:1px solid #252f33; border-radius:5px; background:#12181b; color:#c6cece; font-size:12px; line-height:1.6; text-align:start; overflow-wrap:anywhere; }
+.assistant-message { width:fit-content; max-width:100%; min-width:0; min-height:40px; padding:8px 13px; border:1px solid #252f33; border-radius:5px; background:#12181b; color:#c6cece; font-size:12px; line-height:1.6; text-align:start; overflow-wrap:anywhere; }
 .assistant-message.user { background:#142024; border-color:#294148; }
-.assistant-message.assistant { background:#101619; }
+.assistant-chat .assistant-message.assistant { background:#101619; }
+.thinking-indicator { display:inline-flex; align-items:center; flex-wrap:wrap; gap:9px; min-height:24px; color:var(--text-2); font-size:12px; line-height:1.4; opacity:1; transform:translateY(0); transition:opacity .22s ease,transform .22s ease; }
+.thinking-indicator.is-entering { opacity:0; transform:translateY(4px); }
+.thinking-indicator.is-exiting { opacity:0; transform:translateY(-4px); pointer-events:none; }
+.thinking-aurora { position:relative; flex:0 0 44px; width:44px; height:24px; overflow:hidden; border-radius:999px; -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 18%,#000 82%,transparent 100%); mask-image:linear-gradient(90deg,transparent 0%,#000 18%,#000 82%,transparent 100%); }
+.thinking-aurora-band { position:absolute; top:0; width:20px; height:100%; border-radius:999px; filter:blur(2px); animation:thinkingAuroraBreathe 4s cubic-bezier(.45,0,.55,1) infinite alternate; }
+.thinking-aurora-band:nth-child(1) { left:0; background:linear-gradient(180deg,transparent,var(--accent),transparent); }
+.thinking-aurora-band:nth-child(2) { left:12px; background:linear-gradient(180deg,transparent,var(--accent-2),transparent); }
+.thinking-aurora-band:nth-child(3) { left:24px; background:linear-gradient(180deg,transparent,var(--good),transparent); }
+.thinking-indicator-label-stack { display:grid; grid-template-columns:minmax(0,max-content); min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.thinking-indicator-label { grid-area:1 / 1; color:var(--text-2); transition:opacity .18s ease,transform .18s ease; }
+.thinking-indicator-label.is-entering { opacity:0; transform:translateY(3px); }
+.thinking-indicator-label.is-leaving { opacity:0; transform:translateY(-3px); }
+.thinking-indicator-label-text { animation:thinkingLabelPulse 1.8s ease-in-out infinite; }
+@keyframes thinkingLabelPulse { 0%,100% { opacity:.62; } 50% { opacity:1; } }
+@keyframes thinkingAuroraBreathe { from { transform:translateY(3px) scaleY(.78); opacity:.65; } to { transform:translateY(-2px) scaleY(1.02); opacity:.95; } }
+@media (prefers-reduced-motion: reduce) {
+  .thinking-indicator, .thinking-indicator-label { transition:none; }
+  .thinking-indicator-label-text { animation:none; }
+  .thinking-aurora-band { animation:none; }
+}
 .assistant-chat .message-code-block, .assistant-chat .message-code-inline { font-family:var(--mono); }
 .assistant-message-actions { display:flex; gap:5px; }
 .assistant-message-action { opacity:0; visibility:hidden; pointer-events:none; border:0; background:transparent; color:#687679; font-size:9px; cursor:pointer; padding:4px 2px; transition:opacity .16s ease,visibility 0s linear .16s; }
@@ -925,7 +947,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
                 <div class="agent-header"><div class="agent-header-identity"><strong id="agent-name">Select an agent</strong><span class="log-meta" id="agent-model">—</span></div><button aria-label="Start a new chat" class="btn btn-compact" id="agent-new-chat" title="New chat" type="button"><span data-lucide="plus"></span><span>New chat</span></button></div>
                 <div class="agent-messages" id="agent-messages"></div>
                 <div aria-live="polite" class="assistant-activity" id="agent-activity" role="status"></div>
-                <div class="agent-approval" hidden id="agent-approval"></div>
+                <div aria-label="Agent permission request" aria-live="polite" class="agent-approval" hidden id="agent-approval" role="region"></div>
                 <div class="assistant-composer">
                   <div aria-label="Attachments" aria-live="polite" class="assistant-attachments" hidden id="agent-attachments" role="list"></div>
                   <div class="assistant-input-wrap" id="agent-input-wrap">
@@ -979,7 +1001,15 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
     <div class="field-group">
       <span class="field-label">Tools</span>
       <div aria-label="Agent tool permissions" class="agent-tool-list" id="agent-tools" role="group"></div>
-      <span class="agent-skill-hint">Only selected tools are available to this agent.</span>
+      <span class="agent-skill-hint">Selected tools are pre-approved; other tools ask before use.</span>
+      <span class="field-label">Always allow these browser actions</span>
+      <div aria-label="Always allowed browser actions" class="agent-action-list" id="agent-actions" role="group"></div>
+      <span class="agent-skill-hint">Otherwise, browser clicks and form fills ask for approval each time.</span>
+      <label class="field-group">
+        <span class="field-label">Allowed website hosts</span>
+        <textarea class="field" id="agent-allowed-hosts" placeholder="food.sru.ac.ir" rows="3"></textarea>
+      </label>
+      <span class="agent-skill-hint">Additional HTTPS hostnames this Agent may open. Public-address checks still apply.</span>
     </div>
     <div class="field-group">
       <span class="field-label">Skills</span>
@@ -1228,6 +1258,8 @@ const state = {
         modelParameters: {},
         tools: [],
         allowedTools: [],
+        allowedHosts: [],
+        approvedActions: [],
         skills: [],
         attachments: [],
         messages: [],
@@ -3528,6 +3560,96 @@ function renderAssistantContent(target, content, mentions = []) {
     highlightAssistantMentions(target, mentions);
 }
 
+const thinkingIndicatorElements = new WeakMap();
+
+function createThinkingLabel(statusText, classNames) {
+    const label = h('span', { class: `thinking-indicator-label ${classNames}` });
+    label.append(h('span', { class: 'thinking-indicator-label-text', text: statusText }));
+    return label;
+}
+
+function updateThinkingIndicatorStatus(message, statusText) {
+    const indicator = thinkingIndicatorElements.get(message);
+    if (!indicator) return false;
+    const labelText = typeof statusText === 'string' && statusText.trim() ? statusText : 'Thinking…';
+    const labelStack = indicator.querySelector('.thinking-indicator-label-stack');
+    const currentLabel = labelStack.querySelector('.thinking-indicator-label.is-current');
+    if (currentLabel?.textContent === labelText) return true;
+
+    const outgoingLabel = currentLabel?.cloneNode(true);
+    const incomingLabel = createThinkingLabel(labelText, 'is-current is-entering');
+    if (outgoingLabel) {
+        outgoingLabel.setAttribute('aria-hidden', 'true');
+        outgoingLabel.classList.remove('is-entering', 'is-leaving');
+        labelStack.replaceChildren(outgoingLabel, incomingLabel);
+    } else {
+        labelStack.replaceChildren(incomingLabel);
+    }
+    requestAnimationFrame(() => {
+        if (!indicator.isConnected) return;
+        labelStack.getBoundingClientRect();
+        requestAnimationFrame(() => {
+            if (!indicator.isConnected) return;
+            outgoingLabel?.classList.add('is-leaving');
+            incomingLabel.classList.remove('is-entering');
+            if (outgoingLabel) window.setTimeout(() => outgoingLabel.remove(), 220);
+        });
+    });
+    return true;
+}
+
+function renderThinkingIndicator(statusText, message) {
+    const labelText = typeof statusText === 'string' && statusText.trim() ? statusText : 'Thinking…';
+    let indicator = thinkingIndicatorElements.get(message);
+    if (!indicator) {
+        indicator = h('div', {
+            class: 'thinking-indicator is-entering',
+            role: 'status',
+            'aria-live': 'polite',
+            'aria-atomic': 'true',
+        });
+        const aurora = h('span', { class: 'thinking-aurora', 'aria-hidden': 'true' });
+        aurora.append(
+            h('span', { class: 'thinking-aurora-band' }),
+            h('span', { class: 'thinking-aurora-band' }),
+            h('span', { class: 'thinking-aurora-band' }),
+        );
+        const labelStack = h('span', { class: 'thinking-indicator-label-stack' });
+        labelStack.append(createThinkingLabel(labelText, 'is-current is-entering'));
+        indicator.append(aurora, labelStack);
+        thinkingIndicatorElements.set(message, indicator);
+        requestAnimationFrame(() => {
+            if (!indicator.isConnected) return;
+            indicator.getBoundingClientRect();
+            requestAnimationFrame(() => {
+                if (!indicator.isConnected) return;
+                indicator.classList.remove('is-entering');
+                labelStack.querySelector('.thinking-indicator-label')?.classList.remove('is-entering');
+            });
+        });
+        return indicator;
+    }
+    updateThinkingIndicatorStatus(message, labelText);
+    return indicator;
+}
+
+function exitThinkingIndicator(message, target) {
+    const indicator = thinkingIndicatorElements.get(message);
+    if (!indicator) return;
+    thinkingIndicatorElements.delete(message);
+    indicator.classList.remove('is-entering', 'is-exiting');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        indicator.remove();
+        return;
+    }
+    target.prepend(indicator);
+    requestAnimationFrame(() => {
+        if (!indicator.isConnected) return;
+        indicator.classList.add('is-exiting');
+        window.setTimeout(() => indicator.remove(), 240);
+    });
+}
+
 function openAssistantImagePreview(url, trigger) {
     const dialog = $('assistant-image-preview-dialog');
     $('assistant-image-preview').src = url;
@@ -4612,7 +4734,12 @@ function renderMessages() {
     const box = $('assistant-messages');
     box.replaceChildren(...assistant.messages.map((message, index) => {
         const messageElement = h('div', { class: `assistant-message ${message.role}`, dir: 'auto' });
-        renderAssistantContent(messageElement, message.content, assistantMessageMentions(message));
+        if (message.pending) {
+            messageElement.append(renderThinkingIndicator(message.statusText, message));
+        } else {
+            renderAssistantContent(messageElement, message.content, assistantMessageMentions(message));
+            exitThinkingIndicator(message, messageElement);
+        }
         messageElement.hidden = messageElement.childNodes.length === 0;
         const imageUrls = assistantImageParts(message.content);
         const imageStack = imageUrls.length
@@ -4696,6 +4823,8 @@ async function readReplyStream(response, message, progress) {
             try { data = JSON.parse(line.slice(6)); } catch { continue; }   // ignore non-JSON stream metadata
             if (data.error) {
                 const reason = typeof data.error === 'string' ? data.error : data.error.message;
+                message.pending = false;
+                message.statusText = '';
                 message.content = `Assistant error: ${reason || 'Hermes returned an error.'}`;
                 setModelStatus('error', { hint: reason || 'Hermes returned an error' });
                 setActivity('Hermes request failed');
@@ -4707,8 +4836,10 @@ async function readReplyStream(response, message, progress) {
             if (!delta) continue;
             if (!progress.started) {
                 progress.started = true;
+                message.pending = false;
+                message.statusText = '';
                 message.content = '';
-                setActivity('Writing response');
+                setActivity('');
             }
             message.content += delta;
             renderMessages();
@@ -4741,10 +4872,15 @@ async function sendMessage(reuseLastUserMessage = false) {
     }
 
     if (!reuseLastUserMessage) assistant.messages.push({ role: 'user', content, mentions });
-    const reply = { role: 'assistant', content: 'Sending to Hermes...' };
+    const reply = {
+        role: 'assistant',
+        content: '',
+        pending: true,
+        statusText: 'Connecting to Hermes…',
+    };
     assistant.messages.push(reply);
     renderMessages();
-    setActivity('Message received');
+    setActivity('');
 
     const controller = new AbortController();
     assistant.abort = controller;
@@ -4756,9 +4892,9 @@ async function sendMessage(reuseLastUserMessage = false) {
     let sessionForRequest = '';
     const slowTimer = setTimeout(() => {
         if (progress.started) return;
-        reply.content = 'Connecting to your provider...';
-        setActivity('Provider connection in progress');
-        renderMessages();
+        reply.statusText = 'Loading model…';
+        setActivity('');
+        if (!updateThinkingIndicatorStatus(reply, reply.statusText)) renderMessages();
     }, 900);
 
     try {
@@ -4787,11 +4923,13 @@ async function sendMessage(reuseLastUserMessage = false) {
             throw new Error((typeof error === 'string' ? error : error?.message) || 'Assistant request failed');
         }
 
-        reply.content = 'Hermes is thinking...';
-        setActivity('Hermes is working');
-        renderMessages();
+        reply.statusText = 'Thinking…';
+        setActivity('');
+        if (!updateThinkingIndicatorStatus(reply, reply.statusText)) renderMessages();
         await readReplyStream(response, reply, progress);
         if (!progress.started && !progress.failed) {
+            reply.pending = false;
+            reply.statusText = '';
             reply.content = 'Hermes returned no response. Check Logs, then Hermes Gateway.';
             setModelStatus('error', { hint: 'Hermes returned no response' });
             renderMessages();
@@ -4802,12 +4940,16 @@ async function sendMessage(reuseLastUserMessage = false) {
         }
     } catch (error) {
         if (error.name !== 'AbortError') {
+            reply.pending = false;
+            reply.statusText = '';
             reply.content = `Assistant error: ${error.message}`;
             setModelStatus('error', { hint: error.message });
             renderMessages();
         } else {
             assistantRequestWasAborted = true;
             if (!progress.started) {
+                reply.pending = false;
+                reply.statusText = '';
                 reply.content = 'Stopped.';
                 renderMessages();
             }
@@ -5141,6 +5283,34 @@ function renderAgentTools() {
     }
 }
 
+function renderAgentActions() {
+    const container = $('agent-actions');
+    const actions = state.agents.tools.filter(tool =>
+        ['browser_click', 'browser_fill'].includes(tool.id));
+    container.replaceChildren(...actions.map(tool => {
+        const label = h('label', { class: 'agent-tool-option' });
+        const checkbox = h('input', { type: 'checkbox', value: tool.id });
+        checkbox.checked = state.agents.approvedActions.includes(tool.id);
+        checkbox.addEventListener('change', () => {
+            if (checkbox.checked) {
+                state.agents.approvedActions.push(tool.id);
+            } else {
+                state.agents.approvedActions = state.agents.approvedActions.filter(
+                    id => id !== tool.id,
+                );
+            }
+        });
+        label.append(
+            checkbox,
+            h('span', {},
+                h('strong', { text: tool.name }),
+                h('small', { text: 'Skip future per-action approval prompts.' }),
+            ),
+        );
+        return label;
+    }));
+}
+
 function populateAgentSettings(agent) {
     $('agent-edit-name').value = agent.name;
     $('agent-edit-prompt').value = agent.system_prompt || '';
@@ -5162,6 +5332,29 @@ function populateAgentSettings(agent) {
     }
     state.agents.allowedTools = [...new Set(allowedTools)];
     renderAgentTools();
+    let approvedActions;
+    try {
+        approvedActions = JSON.parse(agent.approved_actions || '[]');
+    } catch (error) {
+        throw new Error(`Agent action settings are invalid: ${error.message}`);
+    }
+    if (!Array.isArray(approvedActions)
+        || approvedActions.some(action => !['browser_click', 'browser_fill'].includes(action))) {
+        throw new Error('Agent action settings are invalid.');
+    }
+    state.agents.approvedActions = [...new Set(approvedActions)];
+    renderAgentActions();
+    let allowedHosts;
+    try {
+        allowedHosts = JSON.parse(agent.allowed_hosts || '[]');
+    } catch (error) {
+        throw new Error(`Agent host settings are invalid: ${error.message}`);
+    }
+    if (!Array.isArray(allowedHosts) || allowedHosts.some(host => typeof host !== 'string')) {
+        throw new Error('Agent host settings are invalid.');
+    }
+    state.agents.allowedHosts = [...new Set(allowedHosts)];
+    $('agent-allowed-hosts').value = state.agents.allowedHosts.join('\n');
     try {
         state.agents.modelParameters = JSON.parse(agent.model_parameters || '{}');
     } catch (error) {
@@ -5273,8 +5466,11 @@ function renderAgentMessage(message, index) {
         }
         content.append(attachmentList);
     }
-    if (message.content) renderAssistantContent(element, message.content, message.mentions || []);
-    else if (message.pending) element.textContent = message.placeholder || 'Agent is thinking…';
+    if (message.pending) element.append(renderThinkingIndicator(message.statusText, message));
+    else {
+        if (message.content) renderAssistantContent(element, message.content, message.mentions || []);
+        exitThinkingIndicator(message, element);
+    }
     content.append(element);
     if (!message.pending) {
         const copyContent = message.content || (attachments.length ? '[Attachment]' : '');
@@ -5383,6 +5579,10 @@ async function saveAgentSettings() {
             system_prompt: $('agent-edit-prompt').value,
             skills: state.agents.skills,
             allowed_tools: state.agents.allowedTools,
+            allowed_hosts: $('agent-allowed-hosts').value
+                .split(/[\s,]+/)
+                .filter(Boolean),
+            approved_actions: state.agents.approvedActions,
             model: state.agents.models[0] || 'qwen3.5:2b',
             model_parameters: {
                 ...state.agents.modelParameters,
@@ -5528,6 +5728,13 @@ function setAgentActivity(text = '') {
     $('agent-activity').textContent = text;
 }
 
+function setAgentReplyStatus(reply, statusText) {
+    if (!reply?.pending) return;
+    reply.statusText = statusText;
+    if (state.agents.messages.includes(reply)
+        && !updateThinkingIndicatorStatus(reply, statusText)) renderAgentMessages();
+}
+
 function renderAgentApproval() {
     const panel = $('agent-approval');
     const approval = state.agents.pendingApproval;
@@ -5535,29 +5742,39 @@ function renderAgentApproval() {
     panel.hidden = !approval;
     if (!approval) return;
     panel.append(
-        h('div', {
-            class: 'agent-approval-description',
-            text: `${approval.description}. Allow this action?`,
-        }),
-        h('div', { class: 'agent-approval-actions' },
-            h('button', {
-                class: 'btn btn-compact',
-                type: 'button',
-                text: 'Reject',
-                onclick: () => resolveAgentApproval('reject'),
+        h('div', { class: 'agent-approval-description' },
+            h('div', {
+                text: `${approval.description}. Choose how to handle this permission request.`,
             }),
+            h('small', {
+                class: 'agent-approval-scope',
+                text: 'Allow this time applies to this action. Add to allow-list saves access for this Agent.',
+            })),
+        h('div', { class: 'agent-approval-actions' },
             h('button', {
                 class: 'btn btn-compact btn-start',
                 type: 'button',
-                text: 'Allow',
-                onclick: () => resolveAgentApproval('approve'),
+                text: 'Allow this time',
+                onclick: () => resolveAgentApproval('allow_once'),
+            }),
+            h('button', {
+                class: 'btn btn-compact',
+                type: 'button',
+                text: 'Add to allow-list',
+                onclick: () => resolveAgentApproval('allowlist'),
+            }),
+            h('button', {
+                class: 'btn btn-compact',
+                type: 'button',
+                text: 'Block',
+                onclick: () => resolveAgentApproval('block'),
             })),
     );
 }
 
 async function resolveAgentApproval(resolution) {
     const approval = state.agents.pendingApproval;
-    if (!approval || !['approve', 'reject'].includes(resolution)) return;
+    if (!approval || !['allow_once', 'allowlist', 'block'].includes(resolution)) return;
     try {
         await apiJson(
             `/api/agents/approvals/${encodeURIComponent(approval.id)}/${resolution}`,
@@ -5566,7 +5783,12 @@ async function resolveAgentApproval(resolution) {
         );
         state.agents.pendingApproval = null;
         renderAgentApproval();
-        setAgentActivity(resolution === 'approve' ? 'Browser action approved' : 'Browser action rejected');
+        const reply = state.agents.request?.reply;
+        setAgentReplyStatus(
+            reply,
+            resolution === 'block' ? 'Thinking…' : 'Running approved action…',
+        );
+        setAgentActivity('');
     } catch (error) {
         showToast(error.message, 'error');
     }
@@ -5637,6 +5859,8 @@ async function readAgentReplyStream(response, reply, progress) {
         if (data.error) {
             const reason = typeof data.error === 'string' ? data.error : data.error.message;
             progress.failed = true;
+            reply.pending = false;
+            reply.statusText = '';
             state.agents.pendingApproval = null;
             renderAgentApproval();
             reply.pending = false;
@@ -5663,22 +5887,25 @@ async function readAgentReplyStream(response, reply, progress) {
         if (data.approval_required && typeof data.approval_required.id === 'string') {
             state.agents.pendingApproval = data.approval_required;
             renderAgentApproval();
-            setAgentActivity('Waiting for browser action approval');
+            setAgentReplyStatus(reply, 'Waiting for approval…');
+            setAgentActivity('');
             return;
         }
         if (data.tool_result && typeof data.tool_result.ok === 'boolean') {
             state.agents.pendingApproval = null;
             renderAgentApproval();
-            setAgentActivity(data.tool_result.ok ? 'Tool complete' : 'Tool failed; agent is adapting');
+            setAgentReplyStatus(reply, 'Thinking…');
+            setAgentActivity('');
             return;
         }
         if (data.tool_start && typeof data.tool_start.name === 'string') {
-            const label = data.tool_start.name === 'web_search'
-                ? 'Searching the web'
-                : data.tool_start.name === 'browser_screenshot'
-                    ? 'Capturing browser screenshot'
-                    : 'Using browser';
-            setAgentActivity(label);
+            setAgentReplyStatus(
+                reply,
+                typeof data.tool_start.label === 'string'
+                    ? data.tool_start.label
+                    : 'Using agent tool…',
+            );
+            setAgentActivity('');
             return;
         }
         if (typeof data.thinking === 'string' && data.thinking) {
@@ -5687,18 +5914,20 @@ async function readAgentReplyStream(response, reply, progress) {
             if (!reply.thinkingComplete && reply.thinkingExpanded == null) {
                 reply.thinkingExpanded = true;
             }
-            setAgentActivity('Agent is thinking');
-            renderAgentMessages();
+            setAgentReplyStatus(reply, 'Thinking…');
+            setAgentActivity('');
             return;
         }
         if (typeof data.delta !== 'string' || !data.delta) return;
         if (!progress.started) {
             progress.started = true;
             commitAgentRegeneration(reply);
+            reply.pending = false;
+            reply.statusText = '';
             reply.content = '';
             reply.placeholder = '';
             completeAgentThinking(reply);
-            setAgentActivity('Writing response');
+            setAgentActivity('');
         }
         reply.content += data.delta;
         renderAgentMessages();
@@ -5758,12 +5987,12 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
         role: 'assistant',
         content: '',
         pending: true,
-        placeholder: regenerate ? 'Regenerating response…' : 'Connecting to your agent…',
+        statusText: regenerate ? 'Regenerating response…' : 'Connecting to agent…',
         ...(previousMessage ? { replacesMessage: previousMessage } : {}),
     };
     state.agents.messages.push(reply);
     renderAgentMessages();
-    setAgentActivity(regenerate ? 'Regenerating response' : 'Message received · preparing agent');
+    setAgentActivity('');
     const controller = new AbortController();
     const active = {
         controller,
@@ -5777,19 +6006,21 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
     const slowTimer = window.setTimeout(() => {
         if (progress.started || state.agents.request !== active
             || !state.agents.messages.includes(reply)) return;
-        reply.placeholder = 'Loading the model and preparing your response…';
-        setAgentActivity('Agent is working');
-        if (state.agents.sessionId === active.sessionId || !active.sessionId) renderAgentMessages();
+        reply.statusText = 'Loading model…';
+        setAgentActivity('');
+        if ((state.agents.sessionId === active.sessionId || !active.sessionId)
+            && !updateThinkingIndicatorStatus(reply, reply.statusText)) renderAgentMessages();
     }, 900);
     try {
         if (!active.sessionId) {
             const created = await createAgentSession(controller.signal);
             if (!created) {
+                reply.pending = false;
+                reply.statusText = '';
                 if (!controller.signal.aborted) {
-                    reply.pending = false;
                     reply.content = 'Could not create a conversation. Please try again.';
-                    renderAgentMessages();
-                }
+                } else reply.content = 'Stopped.';
+                renderAgentMessages();
                 return;
             }
             active.sessionId = state.agents.sessionId;
@@ -5817,13 +6048,14 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
         if (controller.signal.aborted || !state.agents.messages.includes(reply)) {
             throw new DOMException('Request stopped', 'AbortError');
         }
-        reply.placeholder = 'Agent is thinking…';
-        setAgentActivity('Agent is working');
-        renderAgentMessages();
+        reply.statusText = 'Thinking…';
+        setAgentActivity('');
+        if (!updateThinkingIndicatorStatus(reply, reply.statusText)) renderAgentMessages();
         await readAgentReplyStream(response, reply, progress);
         if (!progress.started && !progress.failed && !controller.signal.aborted) {
             if (!rollbackAgentRegeneration(reply)) {
                 reply.pending = false;
+                reply.statusText = '';
                 reply.content = 'The agent returned no response. Check its model status and try again.';
             }
             completeAgentThinking(reply);
@@ -5841,6 +6073,7 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
             const rolledBack = !progress.started && rollbackAgentRegeneration(reply);
             if (!rolledBack) {
                 reply.pending = false;
+                reply.statusText = '';
                 if (!progress.started) reply.content = 'Stopped.';
                 if (state.agents.messages.includes(reply)) renderAgentMessages();
             }
@@ -5849,6 +6082,7 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
             completeAgentThinking(reply);
             if (!rollbackAgentRegeneration(reply)) {
                 reply.pending = false;
+                reply.statusText = '';
                 reply.content = `Agent error: ${error.message}`;
                 if (state.agents.messages.includes(reply)) renderAgentMessages();
             }
@@ -5943,7 +6177,7 @@ function openAgentModelList() {
     const combo = $('agent-model-combo');
     if (list.classList.contains('open')) return;
     renderAgentModelSuggestions();
-    document.body.append(list);
+    $('agent-settings-dialog').append(list);
     list.hidden = false;
     list.classList.add('open');
     combo.classList.add('open');

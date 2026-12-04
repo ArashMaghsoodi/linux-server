@@ -20,7 +20,7 @@ class BrowserToolError(RuntimeError):
     pass
 
 
-def _normalize_host(value):
+def normalize_browser_host(value):
     if not isinstance(value, str) or not value.strip():
         raise BrowserToolError("Invalid browser host configuration")
     try:
@@ -44,7 +44,7 @@ def _normalize_host(value):
 
 def get_browser_allowed_hosts():
     value = os.environ.get("AGENT_BROWSER_ALLOWED_HOSTS", "")
-    hosts = {_normalize_host(host) for host in value.split(",") if host.strip()}
+    hosts = {normalize_browser_host(host) for host in value.split(",") if host.strip()}
     return hosts
 
 
@@ -77,7 +77,7 @@ def validate_browser_url(url, allowed_hosts=None, resolver=None):
     if not isinstance(url, str) or not url or len(url) > 2048:
         raise BrowserToolError("Browser URL is invalid")
     hosts = get_browser_allowed_hosts() if allowed_hosts is None else {
-        _normalize_host(host) for host in allowed_hosts
+        normalize_browser_host(host) for host in allowed_hosts
     }
     if not hosts:
         raise BrowserToolError("Browser use is not configured with any allowed hosts")
@@ -95,7 +95,7 @@ def validate_browser_url(url, allowed_hosts=None, resolver=None):
         or port not in (None, 443)
     ):
         raise BrowserToolError("Browser URLs must use HTTPS on the standard port")
-    host = _normalize_host(hostname)
+    host = normalize_browser_host(hostname)
     if host not in hosts:
         raise BrowserToolError("Browser destination is not allowlisted")
     _resolve_public_address(host, 443, resolver)
@@ -109,7 +109,7 @@ class _RestrictedConnectHandler(BaseHTTPRequestHandler):
     def do_CONNECT(self):
         try:
             host, port_text = self.path.rsplit(":", 1)
-            host = _normalize_host(host.strip("[]"))
+            host = normalize_browser_host(host.strip("[]"))
             port = int(port_text)
             if port != 443 or host not in self.server.allowed_hosts:
                 raise BrowserToolError("Browser destination is not allowlisted")
@@ -163,7 +163,7 @@ class _RestrictedConnectProxy:
 class BrowserSession:
     def __init__(self, allowed_hosts=None):
         self.allowed_hosts = get_browser_allowed_hosts() if allowed_hosts is None else {
-            _normalize_host(host) for host in allowed_hosts
+            normalize_browser_host(host) for host in allowed_hosts
         }
         if not self.allowed_hosts:
             raise BrowserToolError("Browser use is not configured with any allowed hosts")
@@ -195,6 +195,11 @@ class BrowserSession:
         except Exception as error:
             self.close()
             raise BrowserToolError("The isolated browser could not be started") from error
+
+    def allow_hosts(self, hosts):
+        normalized = {normalize_browser_host(host) for host in hosts}
+        self.allowed_hosts.update(normalized)
+        self.proxy.server.allowed_hosts = set(self.allowed_hosts)
 
     def navigate(self, url):
         url = validate_browser_url(url, self.allowed_hosts)
