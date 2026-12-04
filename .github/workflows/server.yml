@@ -32,9 +32,6 @@ jobs:
             /home/runner/bot-server/agent-platform.db
             /home/runner/bot-server/agent-platform.db-wal
             /home/runner/bot-server/agent-platform.db-shm
-            /home/runner/bot-server/agent-platform.db
-            /home/runner/bot-server/agent-platform.db-wal
-            /home/runner/bot-server/agent-platform.db-shm
           key: bot-fleet-${{ github.run_id }}
           restore-keys: |
             bot-fleet-
@@ -121,6 +118,9 @@ jobs:
             /home/runner/bot-server/.bot_credentials_key
             /home/runner/bot-server/bots
             /home/runner/bot-server/state.json
+            /home/runner/bot-server/agent-platform.db
+            /home/runner/bot-server/agent-platform.db-wal
+            /home/runner/bot-server/agent-platform.db-shm
           key: bot-fleet-${{ github.run_id }}
 
       - name: Save Hermes State

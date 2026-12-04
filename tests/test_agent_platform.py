@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from flask import Flask
+import yaml
 
 PANEL_DIR = Path(__file__).resolve().parents[1] / "panel"
 sys.path.insert(0, str(PANEL_DIR))
@@ -366,6 +367,12 @@ class AgentPlatformTests(unittest.TestCase):
     def test_agents_tab_has_collapsible_sidebar_and_agent_settings_dialog(self):
         response = self.client.get("/")
         page = response.get_data(as_text=True)
+        self.assertIn('id="agent-search-wrap"', page)
+        self.assertIn('aria-label="Search agents and sessions"', page)
+        self.assertIn('data-lucide="search"', page)
+        self.assertIn('id="agent-create-btn"', page)
+        self.assertNotIn('id="agent-test-btn"', page)
+        self.assertNotIn("Test capabilities", page)
         self.assertIn('id="agent-sidebar"', page)
         self.assertIn('id="agent-sidebar-toggle"', page)
         self.assertNotIn('id="agent-settings"', page)
@@ -382,6 +389,53 @@ class AgentPlatformTests(unittest.TestCase):
         self.assertIn('id="agent-skills"', page)
         self.assertIn('id="agent-skill-add"', page)
         self.assertIn("Prompt guidance only", page)
+
+    def test_agent_messages_fill_fixed_parent_and_remain_scrollable(self):
+        response = self.client.get("/")
+        page = response.get_data(as_text=True)
+        workspace_styles = page.split(".agent-workspace {", 1)[1].split("}", 1)[0]
+        main_styles = page.split(".agent-main {", 1)[1].split("}", 1)[0]
+        messages_styles = page.split(".agent-messages {", 1)[1].split("}", 1)[0]
+
+        self.assertIn("height:min(760px,75vh)", workspace_styles)
+        self.assertIn("grid-template-rows:auto minmax(0,1fr) auto auto", main_styles)
+        self.assertIn("overflow-y:auto", messages_styles)
+        self.assertNotIn("max-height", messages_styles)
+
+    def test_assistant_actions_align_to_start_and_agent_sidebar_transitions(self):
+        response = self.client.get("/")
+        page = response.get_data(as_text=True)
+        workspace_styles = page.split(".agent-workspace {", 1)[1].split("}", 1)[0]
+        sidebar_content_styles = page.split(".agent-sidebar-content {", 1)[1].split("}", 1)[0]
+        assistant_actions_styles = page.split(
+            ".assistant-message-group.assistant .assistant-message-actions {", 1
+        )[1].split("}", 1)[0]
+        collapsed_styles = page.split(
+            ".agent-sidebar.is-collapsed .agent-sidebar-content,", 1
+        )[1].split("}", 1)[0]
+
+        self.assertIn("transition:grid-template-columns", workspace_styles)
+        self.assertIn("transition:opacity", sidebar_content_styles)
+        self.assertIn("opacity:0", collapsed_styles)
+        self.assertNotIn("display:none", collapsed_styles)
+        self.assertIn("align-self:flex-start", assistant_actions_styles)
+
+    def test_agent_database_is_saved_in_redeployment_cache(self):
+        workflow_path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "server.yml"
+        workflow = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
+        steps = workflow["jobs"]["server"]["steps"]
+        save_step = next(step for step in steps if step["name"] == "Save Dynamic Bot Fleet")
+        cached_paths = {
+            path.strip()
+            for path in save_step["with"]["path"].splitlines()
+            if path.strip()
+        }
+
+        self.assertTrue({
+            "/home/runner/bot-server/agent-platform.db",
+            "/home/runner/bot-server/agent-platform.db-wal",
+            "/home/runner/bot-server/agent-platform.db-shm",
+        }.issubset(cached_paths))
 
     def test_agent_model_suggestions_use_installed_ollama_models(self):
         lifecycle = Mock()
