@@ -1,9 +1,14 @@
 """Hugging Face model discovery and conservative local-fit estimates."""
 import math
+import logging
+import os
 import re
+import secrets
 from urllib.parse import quote
 
+import psutil
 import requests
+from flask import Blueprint, jsonify, request, session
 
 
 HUGGING_FACE_API = "https://huggingface.co/api"
@@ -206,3 +211,87 @@ class HuggingFaceCatalog:
             "tags": [tag for tag in tags if isinstance(tag, str) and (tag.startswith("license:") or tag.startswith("base_model:"))][:30],
             "files": files,
         }
+
+
+def read_model_resources():
+    total_ram = psutil.virtual_memory().total
+    model_directory = os.environ.get("OLLAMA_MODELS", "").strip()
+    free_disk = None
+    if model_directory and os.path.isdir(model_directory):
+        try:
+            free_disk = psutil.disk_usage(model_directory).free
+        except OSError:
+            logging.getLogger(__name__).warning(
+                "Could not read free space for the configured Ollama model directory."
+            )
+
+    raw_context_length = os.environ.get("OLLAMA_CONTEXT_LENGTH", "")
+    context_length = (
+        int(raw_context_length)
+        if raw_context_length.isdigit() and int(raw_context_length) > 0
+        else None
+    )
+    return {
+        "total_ram_bytes": total_ram if isinstance(total_ram, int) and total_ram > 0 else None,
+        "free_disk_bytes": free_disk if isinstance(free_disk, int) and free_disk >= 0 else None,
+        "context_length": context_length,
+        "model_storage_available": bool(model_directory and os.path.isdir(model_directory)),
+    }
+
+
+def create_model_management_blueprint(login_required):
+    blueprint = Blueprint("model_management", __name__, url_prefix="/api/models")
+    catalog = HuggingFaceCatalog()
+
+    @blueprint.before_request
+    @login_required
+    def authenticate():
+        if request.method in {"POST", "DELETE"}:
+            expected = session.get("model_management_csrf")
+            provided = request.headers.get("X-CSRF-Token", "")
+            if not expected or not secrets.compare_digest(expected, provided):
+                return jsonify(error="CSRF validation failed"), 403
+        return None
+
+    @blueprint.get("/resources")
+    def resources():
+        token = session.get("model_management_csrf")
+        if not token:
+            token = secrets.token_urlsafe(32)
+            session["model_management_csrf"] = token
+        return jsonify(
+            csrf_token=token,
+            resources=read_model_resources(),
+            retention="best_effort",
+        )
+
+    @blueprint.get("/catalog")
+    def search_catalog():
+        try:
+            page = int(request.args.get("page", "1"))
+            result = catalog.search_models(request.args.get("search", ""), page=page)
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        except ModelManagementError as error:
+            return jsonify(error=str(error)), error.status_code
+        return jsonify(result)
+
+    @blueprint.get("/catalog/<path:repo_id>")
+    def model_detail(repo_id):
+        try:
+            result = catalog.get_model(repo_id)
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        except ModelManagementError as error:
+            return jsonify(error=str(error)), error.status_code
+
+        resources = read_model_resources()
+        for model_file in result["files"]:
+            model_file["fit"] = estimate_model_fit(
+                model_file["size_bytes"],
+                resources["total_ram_bytes"],
+                resources["free_disk_bytes"],
+            )
+        return jsonify(model=result, resources=resources)
+
+    return blueprint

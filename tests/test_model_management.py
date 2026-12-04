@@ -1,4 +1,6 @@
 import sys
+import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -6,6 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "panel"))
 
 import model_management
+import app as panel_app
 
 
 class FakeResponse:
@@ -155,6 +158,73 @@ class HuggingFaceCatalogTests(unittest.TestCase):
 
         self.assertEqual([item["filename"] for item in result["files"]], ["Q4_K_M.gguf"])
         self.assertEqual(result["files"][0]["size_bytes"], 1234)
+
+
+class ModelManagementApiTests(unittest.TestCase):
+    def setUp(self):
+        panel_app.app.config["TESTING"] = True
+        self.client = panel_app.app.test_client()
+        with self.client.session_transaction() as session:
+            session["logged_in"] = True
+
+    def test_resources_endpoint_requires_panel_authentication(self):
+        client = panel_app.app.test_client()
+
+        response = client.get("/api/models/resources")
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_resources_endpoint_returns_model_storage_and_csrf_token(self):
+        with tempfile.TemporaryDirectory() as model_dir, patch.dict(
+            os.environ, {"OLLAMA_MODELS": model_dir, "OLLAMA_CONTEXT_LENGTH": "32768"}
+        ), patch.object(
+            model_management.psutil, "virtual_memory",
+            return_value=type("Memory", (), {"total": 64 * 1024**3})(),
+        ), patch.object(
+            model_management.psutil, "disk_usage",
+            return_value=type("Disk", (), {"free": 100 * 1024**3})(),
+        ):
+            response = self.client.get("/api/models/resources")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json["csrf_token"])
+        self.assertEqual(response.json["resources"]["total_ram_bytes"], 64 * 1024**3)
+        self.assertEqual(response.json["resources"]["free_disk_bytes"], 100 * 1024**3)
+        self.assertEqual(response.json["resources"]["context_length"], 32768)
+
+    @patch.object(model_management.HuggingFaceCatalog, "search_models")
+    def test_catalog_route_returns_model_list(self, search_models):
+        search_models.return_value = {
+            "models": [{"id": "owner/model", "downloads": 7}],
+            "page": 1,
+            "has_more": False,
+        }
+
+        response = self.client.get("/api/models/catalog?search=model")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["models"][0]["id"], "owner/model")
+        search_models.assert_called_once_with("model", page=1)
+
+    @patch.object(model_management.HuggingFaceCatalog, "get_model")
+    @patch.object(model_management, "read_model_resources")
+    def test_model_detail_includes_per_file_fit_estimates(self, resources, get_model):
+        resources.return_value = {
+            "total_ram_bytes": 64 * 1024**3,
+            "free_disk_bytes": 100 * 1024**3,
+            "context_length": 32768,
+            "model_storage_available": True,
+        }
+        get_model.return_value = {
+            "id": "owner/model",
+            "files": [{"filename": "Q4_K_M.gguf", "size_bytes": 8 * 1024**3}],
+        }
+
+        response = self.client.get("/api/models/catalog/owner/model")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json["model"]["files"][0]["fit"]["can_download"])
+        self.assertEqual(response.json["resources"]["context_length"], 32768)
 
 
 if __name__ == "__main__":

@@ -662,6 +662,13 @@ agents_blueprint = create_agents_blueprint(login_required)
 app.register_blueprint(agents_blueprint)
 app.extensions["agent_platform_database"] = agents_blueprint.agent_platform_database
 
+try:
+    from .model_management import create_model_management_blueprint
+except ImportError:
+    from model_management import create_model_management_blueprint
+
+app.register_blueprint(create_model_management_blueprint(login_required))
+
 
 def get_bot_proc(bot_key):
     definition = get_bot_definition(bot_key)
