@@ -58,6 +58,16 @@ class ModelFitTests(unittest.TestCase):
         self.assertFalse(result["can_download"])
         self.assertIn("disk", result["reason"].lower())
 
+    def test_model_fitting_treats_zero_free_disk_as_known_and_insufficient(self):
+        result = model_management.estimate_model_fit(
+            1024**3,
+            total_ram_bytes=32 * 1024**3,
+            free_disk_bytes=0,
+        )
+
+        self.assertFalse(result["can_download"])
+        self.assertIn("disk", result["reason"].lower())
+
     def test_model_fitting_disables_when_resource_metadata_is_missing(self):
         result = model_management.estimate_model_fit(
             None,
@@ -149,6 +159,8 @@ class HuggingFaceCatalogTests(unittest.TestCase):
             "tags": ["gguf", "license:apache-2.0"],
             "siblings": [
                 {"rfilename": "Q4_K_M.gguf", "size": 1234},
+                {"rfilename": "mmproj-Q4_K_M.gguf", "size": 50},
+                {"rfilename": "model-00001-of-00002.gguf", "size": 100},
                 {"rfilename": "README.md", "size": 100},
                 {"rfilename": "unknown-size.gguf"},
             ],
@@ -156,7 +168,10 @@ class HuggingFaceCatalogTests(unittest.TestCase):
 
         result = model_management.HuggingFaceCatalog().get_model("owner/model")
 
-        self.assertEqual([item["filename"] for item in result["files"]], ["Q4_K_M.gguf"])
+        self.assertEqual(
+            [item["filename"] for item in result["files"]],
+            ["Q4_K_M.gguf", "mmproj-Q4_K_M.gguf", "model-00001-of-00002.gguf"],
+        )
         self.assertEqual(result["files"][0]["size_bytes"], 1234)
 
 
@@ -225,6 +240,73 @@ class ModelManagementApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json["model"]["files"][0]["fit"]["can_download"])
         self.assertEqual(response.json["resources"]["context_length"], 32768)
+        self.assertTrue(response.json["model"]["files"][0]["import_supported"])
+
+    @patch("model_downloads.ModelDownloadManager.list_installed")
+    def test_installed_route_returns_ollama_models(self, list_installed):
+        list_installed.return_value = [{"name": "qwen3.5:2b", "size_bytes": 100}]
+
+        response = self.client.get("/api/models/installed")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["models"][0]["name"], "qwen3.5:2b")
+
+    @patch("model_downloads.ModelDownloadManager.delete_installed")
+    def test_delete_route_requires_csrf_and_explicit_confirmation(self, delete_installed):
+        delete_installed.return_value = {"deleted": "qwen3.5:2b"}
+        with self.client.session_transaction() as session:
+            session["model_management_csrf"] = "csrf-value"
+
+        missing_token = self.client.delete(
+            "/api/models/installed",
+            json={"name": "qwen3.5:2b", "confirm": True},
+        )
+        no_confirmation = self.client.delete(
+            "/api/models/installed",
+            json={"name": "qwen3.5:2b", "confirm": False},
+            headers={"X-CSRF-Token": "csrf-value"},
+        )
+        response = self.client.delete(
+            "/api/models/installed",
+            json={"name": "qwen3.5:2b", "confirm": True},
+            headers={"X-CSRF-Token": "csrf-value"},
+        )
+
+        self.assertEqual(missing_token.status_code, 403)
+        self.assertEqual(no_confirmation.status_code, 400)
+        self.assertEqual(response.status_code, 200)
+        delete_installed.assert_called_once_with("qwen3.5:2b")
+
+    @patch("model_downloads.ModelDownloadManager.start_download")
+    def test_download_route_starts_a_job_with_valid_csrf(self, start_download):
+        start_download.return_value = {"id": "job-id", "status": "queued"}
+        with self.client.session_transaction() as session:
+            session["model_management_csrf"] = "csrf-value"
+
+        response = self.client.post(
+            "/api/models/downloads",
+            json={"repo_id": "owner/model", "filename": "Q4_K_M.gguf"},
+            headers={"X-CSRF-Token": "csrf-value"},
+        )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json["job"]["id"], "job-id")
+        start_download.assert_called_once_with("owner/model", "Q4_K_M.gguf")
+
+    @patch("model_downloads.ModelDownloadManager.cancel_job")
+    def test_download_cancellation_uses_csrf_protected_job_route(self, cancel_job):
+        cancel_job.return_value = {"id": "job-id", "status": "downloading"}
+        with self.client.session_transaction() as session:
+            session["model_management_csrf"] = "csrf-value"
+
+        response = self.client.post(
+            "/api/models/downloads/job-id/cancel",
+            headers={"X-CSRF-Token": "csrf-value"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["job"]["status"], "downloading")
+        cancel_job.assert_called_once_with("job-id")
 
 
 if __name__ == "__main__":

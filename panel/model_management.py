@@ -19,6 +19,7 @@ DISK_RESERVE_BYTES = 5 * 1024**3
 RAM_FILE_MULTIPLIER = 1.5
 RAM_BUDGET_RATIO = 0.75
 _REPO_PART_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
+_SPLIT_GGUF_RE = re.compile(r"-\d{5}-of-\d{5}\.gguf$", re.IGNORECASE)
 
 
 class ModelManagementError(RuntimeError):
@@ -52,9 +53,26 @@ def validate_hf_gguf_path(filename):
     return filename
 
 
+def gguf_import_reason(filename):
+    if filename.lower().startswith("mmproj-"):
+        return "Vision projector files are auxiliary and cannot be imported by themselves."
+    if _SPLIT_GGUF_RE.search(filename):
+        return "Split GGUF files require all shards and are not supported by this importer."
+    return None
+
+
 def estimate_model_fit(file_size_bytes, total_ram_bytes, free_disk_bytes):
-    values = (file_size_bytes, total_ram_bytes, free_disk_bytes)
-    if any(not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0 for value in values):
+    if (
+        not isinstance(file_size_bytes, (int, float))
+        or isinstance(file_size_bytes, bool)
+        or file_size_bytes <= 0
+        or not isinstance(total_ram_bytes, (int, float))
+        or isinstance(total_ram_bytes, bool)
+        or total_ram_bytes <= 0
+        or not isinstance(free_disk_bytes, (int, float))
+        or isinstance(free_disk_bytes, bool)
+        or free_disk_bytes < 0
+    ):
         return {
             "can_download": False,
             "reason": "Model size or server RAM/storage information is unavailable.",
@@ -217,7 +235,12 @@ def read_model_resources():
     total_ram = psutil.virtual_memory().total
     model_directory = os.environ.get("OLLAMA_MODELS", "").strip()
     free_disk = None
-    if model_directory and os.path.isdir(model_directory):
+    storage_available = bool(
+        model_directory
+        and os.path.isdir(model_directory)
+        and os.access(model_directory, os.W_OK)
+    )
+    if storage_available:
         try:
             free_disk = psutil.disk_usage(model_directory).free
         except OSError:
@@ -235,13 +258,18 @@ def read_model_resources():
         "total_ram_bytes": total_ram if isinstance(total_ram, int) and total_ram > 0 else None,
         "free_disk_bytes": free_disk if isinstance(free_disk, int) and free_disk >= 0 else None,
         "context_length": context_length,
-        "model_storage_available": bool(model_directory and os.path.isdir(model_directory)),
+        "model_storage_available": storage_available,
     }
 
 
 def create_model_management_blueprint(login_required):
     blueprint = Blueprint("model_management", __name__, url_prefix="/api/models")
     catalog = HuggingFaceCatalog()
+    try:
+        from .model_downloads import ModelDownloadManager
+    except ImportError:
+        from model_downloads import ModelDownloadManager
+    download_manager = ModelDownloadManager(catalog)
 
     @blueprint.before_request
     @login_required
@@ -287,11 +315,72 @@ def create_model_management_blueprint(login_required):
 
         resources = read_model_resources()
         for model_file in result["files"]:
+            unsupported_reason = gguf_import_reason(model_file["filename"])
+            model_file["import_supported"] = unsupported_reason is None
+            model_file["import_reason"] = unsupported_reason
             model_file["fit"] = estimate_model_fit(
                 model_file["size_bytes"],
                 resources["total_ram_bytes"],
                 resources["free_disk_bytes"],
             )
         return jsonify(model=result, resources=resources)
+
+    @blueprint.get("/installed")
+    def installed_models():
+        try:
+            models = download_manager.list_installed()
+        except ModelManagementError as error:
+            return jsonify(error=str(error)), error.status_code
+        return jsonify(models=models)
+
+    @blueprint.delete("/installed")
+    def delete_installed_model():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict) or not isinstance(payload.get("name"), str):
+            return jsonify(error="Provide an installed model name"), 400
+        if payload.get("confirm") is not True:
+            return jsonify(error="Explicit confirmation is required to delete a model"), 400
+        try:
+            result = download_manager.delete_installed(payload["name"])
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        except ModelManagementError as error:
+            return jsonify(error=str(error)), error.status_code
+        return jsonify(result)
+
+    @blueprint.get("/downloads")
+    def list_download_jobs():
+        return jsonify(jobs=download_manager.list_jobs())
+
+    @blueprint.post("/downloads")
+    def start_download():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify(error="Invalid JSON body"), 400
+        repo_id = payload.get("repo_id")
+        filename = payload.get("filename")
+        try:
+            result = download_manager.start_download(repo_id, filename)
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        except ModelManagementError as error:
+            return jsonify(error=str(error)), error.status_code
+        return jsonify(job=result), 202
+
+    @blueprint.get("/downloads/<job_id>")
+    def get_download_job(job_id):
+        try:
+            result = download_manager.get_job(job_id)
+        except ModelManagementError as error:
+            return jsonify(error=str(error)), error.status_code
+        return jsonify(job=result)
+
+    @blueprint.post("/downloads/<job_id>/cancel")
+    def cancel_download(job_id):
+        try:
+            result = download_manager.cancel_job(job_id)
+        except ModelManagementError as error:
+            return jsonify(error=str(error)), error.status_code
+        return jsonify(job=result)
 
     return blueprint
