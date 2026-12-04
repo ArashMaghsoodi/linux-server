@@ -236,6 +236,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-model-combo { flex:1; min-width:0; }
 .agent-model-combo .field { width:100%; }
 .agent-model-add .field { flex:1; min-width:0; }
+.agent-chat-model { width:min(220px,32vw); min-width:140px; padding:5px 28px 5px 9px; font-size:12px; }
+.agent-permissions-note { color:#e4b85c; font-size:11px; line-height:1.4; }
 .agent-skill-list { display:flex; flex-direction:column; gap:7px; max-height:300px; overflow:auto; }
 .agent-skill-item { padding:7px; border:1px solid var(--line); background:#101619; }
 .agent-skill-item summary { overflow:hidden; color:var(--text-2); cursor:pointer; text-overflow:ellipsis; white-space:nowrap; }
@@ -307,6 +309,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .agent-session-list { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
   .agent-main { height:min(760px,75vh); min-height:520px; }
   .agent-header { gap:8px; padding:8px; }
+  .agent-header-identity { flex:1 1 100%; flex-wrap:wrap; gap:6px; }
+  .agent-chat-model { flex:1; width:auto; min-width:0; }
   .agent-header .btn { flex:0 0 auto; }
   .agent-thinking { width:100%; }
 }
@@ -957,7 +961,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
                 </div>
               </aside>
               <main class="agent-main">
-                <div class="agent-header"><div class="agent-header-identity"><strong id="agent-name">Select an agent</strong><span class="log-meta" id="agent-model">—</span></div><button aria-label="Start a new chat" class="btn btn-compact" id="agent-new-chat" title="New chat" type="button"><span data-lucide="plus"></span><span>New chat</span></button></div>
+                <div class="agent-header"><div class="agent-header-identity"><strong id="agent-name">Select an agent</strong><span class="log-meta" id="agent-model">—</span><select aria-label="Model for new messages" class="field agent-chat-model" disabled id="agent-chat-model"></select></div><button aria-label="Start a new chat" class="btn btn-compact" id="agent-new-chat" title="New chat" type="button"><span data-lucide="plus"></span><span>New chat</span></button></div>
                 <div class="agent-messages" id="agent-messages"></div>
                 <div aria-live="polite" class="assistant-activity" id="agent-activity" role="status"></div>
                 <div aria-label="Agent permission request" aria-live="polite" class="agent-approval" hidden id="agent-approval" role="region"></div>
@@ -1011,8 +1015,11 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
   <div class="agent-settings-content" id="agent-settings-content">
     <label class="field-group"><span class="field-label">Name</span><input autofocus class="field" id="agent-edit-name"></label>
     <label class="field-group"><span class="field-label">System prompt</span><textarea class="field" id="agent-edit-prompt" rows="7"></textarea></label>
+    <label class="field-group"><span class="field-label">Hermes provider slug</span><input autocomplete="off" class="field" id="agent-edit-provider" maxlength="64" placeholder="openai" spellcheck="false"></label>
+    <span class="agent-skill-hint">Used by Hermes Agent runtime. Set this to a provider configured in Hermes.</span>
     <div class="field-group">
       <span class="field-label">Tools</span>
+      <span class="agent-permissions-note" id="agent-permissions-runtime-note" hidden>Hermes manages tools and approvals for Agent chats. These panel permission settings are inactive.</span>
       <div aria-label="Agent tool permissions" class="agent-tool-list" id="agent-tools" role="group"></div>
       <span class="agent-skill-hint">Selected tools are pre-approved; other tools ask before use.</span>
       <span class="field-label">Always allow these browser actions</span>
@@ -1033,10 +1040,11 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
     <div class="field-group">
       <span class="field-label">Models</span>
       <div aria-label="Selected models" class="agent-model-capsules" id="agent-model-capsules"></div>
+      <span class="agent-skill-hint">Choose IDs available to the configured Hermes provider. Suggestions below are installed Ollama models.</span>
       <div class="agent-model-add">
         <div class="agent-model-combo" id="agent-model-combo">
           <input aria-autocomplete="list" aria-controls="agent-model-list" aria-expanded="false" aria-label="Add model ID" autocomplete="off" class="field" id="agent-model-input" placeholder="Model ID" role="combobox" spellcheck="false" type="text">
-          <div aria-label="Downloaded models" class="model-combo-list" hidden id="agent-model-list" role="listbox"></div>
+          <div aria-label="Suggested Ollama models" class="model-combo-list" hidden id="agent-model-list" role="listbox"></div>
         </div>
         <button aria-label="Add model" class="btn btn-compact" id="agent-model-add" type="button"><span data-lucide="plus"></span></button>
       </div>
@@ -1257,12 +1265,16 @@ const state = {
     files: { path: '', parent: null, query: '', searchTimer: null, searchRequestId: 0, pendingDelete: null, previews: [], activePreviewPath: '', previewRequestId: 0 },
     terminal: { instance: null, fitAddon: null, socket: null, connecting: false },
     agents: {
+        runtime: 'hermes',
         selectedId: '',
         settingsAgentId: '',
         sessionId: '',
         newChat: false,
         agents: [],
         sessions: [],
+        provider: 'ollama',
+        chatModel: '',
+        chatModels: [],
         models: [],
         availableModels: [],
         modelLoadError: '',
@@ -5118,7 +5130,11 @@ async function openAgentsTab() {
         state.agents.agents = registry.agents || [];
         renderAgentList();
         const persistent = platformStatus.persistent_storage?.available ? 'Persistent storage available' : 'Persistent storage unavailable';
-        $('agent-status').textContent = `${persistent} · Ollama ${platformStatus.ollama?.healthy ? 'healthy' : 'degraded'}`;
+        state.agents.runtime = platformStatus.runtime || 'hermes';
+        const runtimeLabel = state.agents.runtime === 'hermes'
+            ? `Hermes ${platformStatus.hermes?.healthy ? 'healthy' : 'degraded'}`
+            : `Ollama ${platformStatus.ollama?.healthy ? 'healthy' : 'degraded'}`;
+        $('agent-status').textContent = `${persistent} · Agent runtime: ${runtimeLabel}`;
         await modelRequest;
         if (!state.agents.selectedId && state.agents.agents.length) {
             selectAgent(state.agents.agents[0].id);
@@ -5324,9 +5340,38 @@ function renderAgentActions() {
     }));
 }
 
+function setAgentPermissionSettingsActive() {
+    const inactive = state.agents.runtime === 'hermes';
+    $('agent-permissions-runtime-note').hidden = !inactive;
+    $('agent-tools').querySelectorAll('input').forEach(input => { input.disabled = inactive; });
+    $('agent-actions').querySelectorAll('input').forEach(input => { input.disabled = inactive; });
+    $('agent-allowed-hosts').disabled = inactive;
+}
+
+function renderAgentChatModelSelect() {
+    const select = $('agent-chat-model');
+    select.replaceChildren(...state.agents.chatModels.map(model => new Option(model, model)));
+    if (state.agents.chatModels.includes(state.agents.chatModel)) {
+        select.value = state.agents.chatModel;
+    }
+    select.disabled = !state.agents.selectedId || !state.agents.chatModels.length;
+}
+
+function syncAgentChatModelsFromSettings() {
+    if (state.agents.settingsAgentId !== state.agents.selectedId) return;
+    state.agents.chatModels = [...state.agents.models];
+    if (!state.agents.chatModels.includes(state.agents.chatModel)) {
+        state.agents.chatModel = state.agents.chatModels[0] || '';
+    }
+    renderAgentChatModelSelect();
+}
+
 function populateAgentSettings(agent) {
+    const previousChatModel = state.agents.chatModel;
     $('agent-edit-name').value = agent.name;
     $('agent-edit-prompt').value = agent.system_prompt || '';
+    $('agent-edit-provider').value = agent.provider || 'ollama';
+    state.agents.provider = agent.provider || 'ollama';
     const skills = JSON.parse(agent.skills || '[]');
     if (!Array.isArray(skills) || skills.some(skill =>
         !skill || typeof skill.name !== 'string' || typeof skill.instructions !== 'string')) {
@@ -5368,6 +5413,7 @@ function populateAgentSettings(agent) {
     }
     state.agents.allowedHosts = [...new Set(allowedHosts)];
     $('agent-allowed-hosts').value = state.agents.allowedHosts.join('\n');
+    setAgentPermissionSettingsActive();
     try {
         state.agents.modelParameters = JSON.parse(agent.model_parameters || '{}');
     } catch (error) {
@@ -5378,6 +5424,16 @@ function populateAgentSettings(agent) {
     state.agents.models = Array.isArray(selectedModels) && selectedModels.length
         ? [...new Set(selectedModels.filter(model => typeof model === 'string' && model.trim()).map(model => model.trim()))]
         : [agent.model || 'qwen3.5:2b'];
+    if (agent.id === state.agents.selectedId) {
+        state.agents.chatModels = [...state.agents.models];
+        const preferredModel = state.agents.chatModels.includes(previousChatModel)
+            ? previousChatModel
+            : agent.model;
+        state.agents.chatModel = state.agents.chatModels.includes(preferredModel)
+            ? preferredModel
+            : state.agents.chatModels[0];
+        renderAgentChatModelSelect();
+    }
     renderAgentModelCapsules();
 }
 
@@ -5406,6 +5462,9 @@ async function openAgentSettings(agentId) {
 async function selectAgent(agentId) {
     if (state.agents.request) stopAgentGeneration();
     state.agents.selectedId = agentId;
+    state.agents.chatModels = [];
+    state.agents.chatModel = '';
+    renderAgentChatModelSelect();
     setAgentComposerBusy(false);
     state.agents.sessionId = '';
     state.agents.newChat = false;
@@ -5423,7 +5482,7 @@ async function selectAgent(agentId) {
         const agent = agentData.agent;
         state.agents.sessions = sessionsData.sessions || [];
         $('agent-name').textContent = agent.name;
-        $('agent-model').textContent = `${agent.provider} / ${agent.model}`;
+        $('agent-model').textContent = agent.provider || '';
         populateAgentSettings(agent);
         if (state.agents.sessions.length) {
             await openAgentSession(state.agents.sessions[0].id);
@@ -5587,16 +5646,20 @@ async function saveAgentSettings() {
     const agentId = state.agents.settingsAgentId;
     if (!agentId) return;
     try {
+        const primaryModel = agentId === state.agents.selectedId
+            ? state.agents.chatModel
+            : state.agents.models[0];
         const data = await apiJson(`/api/agents/registry/${encodeURIComponent(agentId)}`, jsonOptions('PUT', {
             name: $('agent-edit-name').value.trim(),
             system_prompt: $('agent-edit-prompt').value,
+            provider: $('agent-edit-provider').value.trim(),
             skills: state.agents.skills,
             allowed_tools: state.agents.allowedTools,
             allowed_hosts: $('agent-allowed-hosts').value
                 .split(/[\s,]+/)
                 .filter(Boolean),
             approved_actions: state.agents.approvedActions,
-            model: state.agents.models[0] || 'qwen3.5:2b',
+            model: primaryModel || state.agents.models[0] || 'qwen3.5:2b',
             model_parameters: {
                 ...state.agents.modelParameters,
                 selected_models: state.agents.models,
@@ -5607,7 +5670,16 @@ async function saveAgentSettings() {
             agent.id === agentId ? { ...agent, ...savedAgent } : agent);
         if (state.agents.selectedId === agentId) {
             $('agent-name').textContent = savedAgent.name;
-            $('agent-model').textContent = `${savedAgent.provider} / ${savedAgent.model}`;
+            $('agent-model').textContent = savedAgent.provider;
+            const parameters = JSON.parse(savedAgent.model_parameters || '{}');
+            state.agents.provider = savedAgent.provider;
+            state.agents.models = parameters.selected_models || [savedAgent.model];
+            state.agents.chatModels = [...state.agents.models];
+            state.agents.chatModel = state.agents.chatModels.includes(savedAgent.model)
+                ? savedAgent.model
+                : state.agents.chatModels[0];
+            renderAgentChatModelSelect();
+            renderAgentModelCapsules();
         }
         renderAgentList();
         $('agent-settings-dialog').close();
@@ -6043,8 +6115,8 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
             `/api/agents/sessions/${encodeURIComponent(active.sessionId)}/messages`,
             {
                 ...jsonOptions('POST', regenerate
-                    ? { stream: true, regenerate: true }
-                    : { content, attachments, stream: true },
+                    ? { model: state.agents.chatModel, stream: true, regenerate: true }
+                    : { content, attachments, model: state.agents.chatModel, stream: true },
                 { 'X-Agent-Request-Id': active.requestId }),
                 signal: controller.signal,
             },
@@ -6267,6 +6339,7 @@ function addAgentModel() {
     if (!state.agents.models.includes(model)) {
         state.agents.models.push(model);
         renderAgentModelCapsules();
+        syncAgentChatModelsFromSettings();
     }
     input.value = '';
     input.focus();
@@ -6279,6 +6352,7 @@ function removeAgentModel(model) {
     }
     state.agents.models = state.agents.models.filter(item => item !== model);
     renderAgentModelCapsules();
+    syncAgentChatModelsFromSettings();
 }
 
 function toggleAgentSidebar() {
@@ -6464,6 +6538,9 @@ function bindEvents() {
     $('agent-skill-add').addEventListener('click', addAgentSkill);
     $('agent-new-chat').addEventListener('click', startNewAgentChat);
     $('agent-sidebar-toggle').addEventListener('click', toggleAgentSidebar);
+    $('agent-chat-model').addEventListener('change', event => {
+        state.agents.chatModel = event.currentTarget.value;
+    });
     $('agent-model-add').addEventListener('click', addAgentModel);
     $('agent-model-input').addEventListener('focus', openAgentModelList);
     $('agent-model-input').addEventListener('input', () => {

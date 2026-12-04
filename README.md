@@ -14,37 +14,34 @@ If this project is useful to you, please ⭐ [star the repository](https://githu
 
 Fork this repository to your GitHub account or organization. In your fork, open **Settings → Actions → General** and make sure GitHub Actions are allowed. Keep the `server.yml` workflow on the branch you intend to run.
 
-### 2. Add repository secrets
+### 2. Configure repository secrets and variables
 
-In your fork, go to **Settings → Secrets and variables → Actions → Repository secrets → New repository secret**. Add secrets by name, without quotes or placeholder text.
+In your fork, go to **Settings → Secrets and variables → Actions**. Add secrets under **Secrets** and non-sensitive settings under **Variables**. The workflow currently reads the following configuration:
 
-**Required to start the server**
+| Name | Where / requirement | What it does | How to get or set the value |
+| --- | --- | --- | --- |
+| `SERVER_PASSWORD` | Repository secret; required for a secure deployment | Password for the panel, SSH account, and 9Router dashboard. The workflow has an insecure `admin` fallback, so set a unique value before running it. | Generate a strong random password with a password manager or locally, for example `openssl rand -base64 32`. |
+| `HERMES_API_SERVER_KEY` | Repository secret; required for the panel-to-Hermes API | Shared internal authentication key for the panel and Hermes gateway. This is **not** an AI-provider API key. | Generate locally with `openssl rand -hex 32`. |
+| `SERVER_USERNAME` | Repository variable preferred; optional secret also supported | Linux account name used for SSH and the runner's server processes. Defaults to `admin`; the panel login itself only asks for `SERVER_PASSWORD`. | Choose a valid Linux username and set it under **Variables**. The workflow checks variables first, then secrets. |
+| `TAILSCALE_AUTHKEY` | Repository secret; optional | Authenticates the runner to your Tailscale network for private SSH access. | Create an auth key in the **Tailscale admin console → Settings → Keys**. Use key options appropriate for your runner lifecycle. Verify SSH is private before relying on it. |
+| `GH_PAT` | Repository secret; optional | Lets the panel request redeploys and lets the workflow dispatch its next run. Without it, the workflow's automatic continuation falls back to GitHub's `GITHUB_TOKEN`; panel-triggered redeploys need a PAT. | Create a fine-grained personal access token limited to this repository with permission to dispatch workflows. For a classic token, use the `repo` and `workflow` scopes. |
+| `STATUS_BOT_TOKEN` | Repository secret; optional | Telegram bot token for startup notifications and server commands. | Create a bot with [@BotFather](https://t.me/BotFather). |
+| `OWNER_ID` | Repository secret; needed when enabling either Telegram bot | Numeric Telegram user ID authorized for the status bot and used as Hermes Telegram's default allowed user. | Get your numeric user ID from a Telegram ID bot such as [@userinfobot](https://t.me/userinfobot). |
+| `HERMES_TELEGRAM_BOT_TOKEN` | Repository secret; optional | Enables Hermes' separate Telegram chat bot. Do not reuse `STATUS_BOT_TOKEN`; set `OWNER_ID` as well. | Create a separate bot with [@BotFather](https://t.me/BotFather). |
+| `AGENT_CHAT_RUNTIME` | Repository variable; optional | Selects the Agent chat runtime: `hermes` (default) or `ollama` to restore the previous panel-managed tool and approval flow. | Set the value to `hermes` or `ollama` under **Variables**. It is not a secret. |
+| `GITHUB_TOKEN` | Automatically provided by GitHub Actions | Fallback token used by the workflow to dispatch its next run when `GH_PAT` is not set. | GitHub creates it for each workflow run; do not add it yourself. |
+| `GITHUB_REPO` | Automatically set by the workflow | Repository name used by the panel and server scripts. | Derived from the repository running the workflow; do not add it yourself. |
+| `GITHUB_REF_NAME` | Automatically set by the workflow | Branch or tag name used for redeploys and follow-up runs. | Derived from the ref selected for the workflow run; do not add it yourself. |
 
-| Secret | What it’s for |
-| --- | --- |
-| `SERVER_PASSWORD` | Strong, unique password for the panel, SSH account, and 9Router dashboard. Do not use the default. |
-| `HERMES_API_SERVER_KEY` | A strong random internal key used between the panel and Hermes; this is **not** an AI-provider key. |
-
-Generate a key locally with `openssl rand -hex 32`, then save the output as `HERMES_API_SERVER_KEY`.
+AI-provider credentials (for example, OpenAI or other provider API keys) are configured in Hermes' provider settings, not as repository secrets. `HERMES_API_SERVER_KEY` only authenticates the panel to the local Hermes gateway.
 
 Hermes Agent is installed from a pinned upstream commit so runner setup is reproducible and is not affected by unverified upstream changes. The current pin works around an upstream web UI TypeScript build failure ([upstream report](https://github.com/NousResearch/hermes-agent/issues/134632)); update `HERMES_COMMIT` in `scripts/setup.sh` only after confirming a newer commit installs and builds successfully.
 
-**Optional features (recommended when you plan to use them)**
-
-| Secret | What it enables |
-| --- | --- |
-| `SERVER_USERNAME` | SSH account name. Defaults to `admin`. You may instead add this as an Actions variable under the **Variables** tab. The panel login itself asks for the password only. |
-| `TAILSCALE_AUTHKEY` | Joins the runner to your tailnet for private SSH access. Configure this before relying on SSH. |
-| `GH_PAT` | Lets the panel and status bot request an immediate redeploy. Give it permission to dispatch workflows in this repository (for a classic token, use the required `repo` and `workflow` scopes). |
-| `STATUS_BOT_TOKEN` | Telegram bot token for startup notifications and server commands. Create a bot with [@BotFather](https://t.me/BotFather). |
-| `OWNER_ID` | Numeric Telegram user ID authorized to use the status bot and default allowed Hermes user. Set it with the Telegram bot token(s) you enable. |
-| `HERMES_TELEGRAM_BOT_TOKEN` | A **separate** Telegram bot token for Hermes chat. Do not reuse `STATUS_BOT_TOKEN`. Hermes uses `OWNER_ID` as its default allowed user if no separate allowlist is configured. |
-
-You can put `SERVER_USERNAME` in Repository secrets as well; the workflow checks Actions variables first, then secrets. The status bot and Hermes Telegram bot are optional, but each needs its own token and `OWNER_ID`. AI-provider credentials are added later in the panel.
+The status bot and Hermes Telegram bot are optional, but each needs its own token and `OWNER_ID`.
 
 The startup notification lists each registered bot as running or stopped. Hermes Telegram does not send gateway shutdown/restart notices.
 
-If upgrading an existing fork, create the `OWNER_ID` repository secret before deploying; the workflow no longer reads the old chat-ID secret name.
+If upgrading an existing fork that uses either Telegram bot, create the `OWNER_ID` repository secret before deploying; the workflow no longer reads the old chat-ID secret name.
 
 > **SSH safety:** SSH is intended to be reachable only over Tailscale. If Tailscale is missing or fails to connect, SSH may not be restricted to your tailnet. Don’t rely on SSH until you have verified the runner joined your tailnet and access is limited as intended.
 
@@ -81,7 +78,9 @@ The bot is cloned and installed on the runner. Its environment values are encryp
 
 ### Personal Agents
 
-The management panel includes an **Agents** tab for creating configurable agents, independent sessions, shared agent memory, workflows, scheduled-task records, and approval records. Each agent can have up to 10 named instruction skills created in its settings pane. These are stored with the agent and included as limited prompt guidance; they do not enable tools, execute code, or grant permissions. The panel's Ollama client uses `OLLAMA_HOST` when configured (a host and port or a full URL), defaulting to `127.0.0.1:11434`. Agents use `qwen3.5:2b` with a 16K context and `hf.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF:Q4_K_M` for vision requests. At startup, `scripts/start-bots.sh` runs `scripts/setup-ollama.sh`, which pulls either required model if it is missing before the panel starts; the vision model is only loaded into memory when needed.
+The management panel includes an **Agents** tab for creating configurable agents, independent sessions, shared agent memory, workflows, scheduled-task records, and approval records. Each agent can have up to 10 named instruction skills created in its settings pane. These are stored with the agent and included as limited prompt guidance. Agent chats use the Hermes Chat Completions API by default, with the provider slug and selected model configured per Agent; the complete local session transcript is sent on each request. To temporarily restore the previous panel-managed Ollama inference, tool, and approval path, add the GitHub Actions variable `AGENT_CHAT_RUNTIME` with value `ollama` (or set it to `hermes` to restore the default). In Hermes mode, Hermes manages tool execution and approvals, so the Agent's panel-side tool, host, and action permission settings are inactive. Confirm that Hermes is configured for the selected provider and model before chatting.
+
+The panel's Ollama client uses `OLLAMA_HOST` when configured (a host and port or a full URL), defaulting to `127.0.0.1:11434`. The retained Ollama Agent runtime uses `qwen3.5:2b` with a 16K context and `hf.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF:Q4_K_M` for vision requests. At startup, `scripts/start-bots.sh` runs `scripts/setup-ollama.sh`, which pulls either required model if it is missing before the panel starts; the vision model is only loaded into memory when needed.
 
 Ollama stores models in `OLLAMA_MODELS`. By default this is `/persistent-storage/ollama-models` when `/persistent-storage` exists and is writable, otherwise it falls back to `$HOME/bot-server/ollama-models`. The setup script stops the installer-managed Ollama service and starts the daemon with the selected path, so the files shown there are the models actually being served. The GitHub Actions workflow restores and saves the runner-local fallback directory in its best-effort cache, avoiding most repeat downloads across deployments. For a different model directory, ensure `PERSISTENT_STORAGE_ROOT` exists and is writable before setting `OLLAMA_MODELS`; otherwise startup chooses the runner-local fallback. If that custom path is runner-local, update the workflow cache path too. Suggestions in the Agents model picker come from Ollama's installed-model list, not from a separate model catalogue.
 

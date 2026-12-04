@@ -17,13 +17,17 @@ sys.path.insert(0, str(PANEL_DIR))
 import app as panel_app
 from agent_platform.database import AgentPlatformDatabase, resolve_database_path
 from agent_platform.inference import ModelLifecycleManager, PRIMARY_MODEL, VISION_MODEL
-from agent_platform.providers import OllamaProvider, OllamaRequestControl
+from agent_platform.hermes import HermesProvider
+from agent_platform.providers import OllamaProvider, OllamaRequestControl, ProviderError
 
 
 class AgentPlatformTests(unittest.TestCase):
     def setUp(self):
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary_directory.cleanup)
+        runtime_patch = patch.dict(os.environ, {"AGENT_CHAT_RUNTIME": "ollama"})
+        runtime_patch.start()
+        self.addCleanup(runtime_patch.stop)
         self.database = AgentPlatformDatabase(
             str(Path(self.temporary_directory.name) / "agent-platform.db")
         )
@@ -755,6 +759,172 @@ class AgentPlatformTests(unittest.TestCase):
         saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
         self.assertEqual([message["role"] for message in saved], ["user", "assistant"])
         self.assertEqual(saved[-1]["content"], "Hello there")
+
+    def test_hermes_runtime_uses_the_requested_model_and_provider(self):
+        lifecycle = Mock()
+        client = self._create_agent_client(lifecycle)
+        agent = client.post("/api/agents/registry", json={
+            "name": "Hermes Agent",
+            "provider": "openai",
+            "model": "model-a",
+            "model_parameters": {"selected_models": ["model-a", "model-b"]},
+        }).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Hermes discussion"},
+        ).json["session"]
+        chunks = iter([
+            {"type": "content", "delta": "Hermes reply"},
+            {"type": "done"},
+        ])
+
+        with patch.dict(os.environ, {"AGENT_CHAT_RUNTIME": "hermes"}), patch.object(
+            HermesProvider, "chat_stream", return_value=chunks
+        ) as chat_stream:
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Hello", "model": "model-b", "stream": True},
+                headers={"X-Agent-Request-Id": "hermes-model-1"},
+                buffered=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Hermes reply", response.get_data(as_text=True))
+        chat_stream.assert_called_once()
+        self.assertEqual(chat_stream.call_args.kwargs["provider"], "openai")
+        self.assertEqual(chat_stream.call_args.kwargs["model"], "model-b")
+        self.assertEqual(
+            chat_stream.call_args.kwargs["session_key"],
+            f"agent:{agent['id']}:{session['id']}",
+        )
+        self.assertEqual(
+            [message["role"] for message in chat_stream.call_args.kwargs["messages"]],
+            ["system", "user"],
+        )
+        lifecycle.primary_chat_stream.assert_not_called()
+        saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
+        self.assertEqual([message["role"] for message in saved], ["user", "assistant"])
+        self.assertEqual(saved[-1]["content"], "Hermes reply")
+
+    def test_hermes_runtime_sends_session_history_and_image_attachments(self):
+        lifecycle = Mock()
+        client = self._create_agent_client(lifecycle)
+        agent = client.post("/api/agents/registry", json={
+            "name": "Hermes Multimodal Agent",
+            "provider": "openai",
+            "model": "model-a",
+            "model_parameters": {"selected_models": ["model-a", "model-b"]},
+        }).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Hermes multimodal discussion"},
+        ).json["session"]
+        image_data = "data:image/png;base64,iVBORw0KGgo="
+
+        with patch.dict(os.environ, {"AGENT_CHAT_RUNTIME": "hermes"}), patch.object(
+            HermesProvider, "chat", side_effect=["First reply", "Image reply"]
+        ) as chat:
+            first_response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Remember this", "model": "model-a"},
+            )
+            second_response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={
+                    "content": "What is in this image?",
+                    "model": "model-b",
+                    "attachments": [{"name": "diagram.png", "data": image_data}],
+                },
+            )
+
+        self.assertEqual(first_response.status_code, 200)
+        self.assertEqual(second_response.status_code, 200)
+        chat.assert_called()
+        second_call = chat.call_args_list[1]
+        self.assertEqual(second_call.kwargs["provider"], "openai")
+        self.assertEqual(second_call.kwargs["model"], "model-b")
+        self.assertEqual(
+            [message["role"] for message in second_call.kwargs["messages"]],
+            ["system", "user", "assistant", "user"],
+        )
+        self.assertEqual(second_call.kwargs["messages"][-1]["content"], [
+            {"type": "text", "text": "What is in this image?"},
+            {"type": "image_url", "image_url": {"url": image_data}},
+        ])
+        self.assertEqual(
+            second_call.kwargs["session_key"],
+            f"agent:{agent['id']}:{session['id']}",
+        )
+
+    def test_hermes_runtime_does_not_apply_agent_tool_approval_boundaries(self):
+        lifecycle = Mock()
+        client = self._create_agent_client(lifecycle)
+        agent = client.post("/api/agents/registry", json={
+            "name": "Hermes Tool Agent",
+            "provider": "openai",
+            "allowed_tools": [],
+        }).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Hermes tool discussion"},
+        ).json["session"]
+        chunks = iter([
+            {
+                "type": "tool_progress",
+                "data": {"tool_name": "web_search", "description": "Searching"},
+            },
+            {"type": "content", "delta": "Search complete."},
+            {"type": "done"},
+        ])
+
+        with patch.dict(os.environ, {"AGENT_CHAT_RUNTIME": "hermes"}), patch.object(
+            HermesProvider, "chat_stream", return_value=chunks
+        ):
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Search for this", "stream": True},
+                headers={"X-Agent-Request-Id": "hermes-tool-1"},
+                buffered=True,
+            )
+
+        event_data = [
+            json.loads(line[6:])
+            for line in response.get_data(as_text=True).splitlines()
+            if line.startswith("data: {")
+        ]
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any("approval_required" in event for event in event_data))
+        self.assertEqual(client.get("/api/agents/approvals").json["approvals"], [])
+        lifecycle.primary_chat_stream.assert_not_called()
+
+    def test_hermes_runtime_rejects_models_not_selected_for_the_agent(self):
+        lifecycle = Mock()
+        client = self._create_agent_client(lifecycle)
+        agent = client.post("/api/agents/registry", json={
+            "name": "Hermes Model Guard",
+            "provider": "openai",
+            "model": "model-a",
+            "model_parameters": {"selected_models": ["model-a", "model-b"]},
+        }).json["agent"]
+        session = client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Model guard session"},
+        ).json["session"]
+
+        with patch.dict(os.environ, {"AGENT_CHAT_RUNTIME": "hermes"}), patch.object(
+            HermesProvider, "chat_stream"
+        ) as chat_stream:
+            response = client.post(
+                f"/api/agents/sessions/{session['id']}/messages",
+                json={"content": "Hello", "model": "not-selected", "stream": True},
+                headers={"X-Agent-Request-Id": "hermes-model-guard-1"},
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("selected", response.json["error"].lower())
+        chat_stream.assert_not_called()
+        saved = client.get(f"/api/agents/sessions/{session['id']}/messages").json["messages"]
+        self.assertEqual(saved, [])
 
     def test_agent_with_no_tools_reports_empty_thinking_only_response(self):
         lifecycle = Mock()
@@ -1732,6 +1902,82 @@ class AgentPlatformTests(unittest.TestCase):
             self.assertEqual(list(stream), [])
 
         response.close.assert_called()
+
+    def test_hermes_provider_streams_content_reasoning_and_tool_progress(self):
+        response = Mock()
+        response.ok = True
+        response.headers = {"Content-Type": "text/event-stream"}
+        response.iter_lines.return_value = [
+            b": keepalive",
+            b"",
+            b"event: hermes.tool.progress",
+            b'data: {"tool_name":"web_search","description":"Searching the web"}',
+            b"",
+            b'data: {"choices":[{"delta":{"reasoning_content":"Checking. "}}]}',
+            b"",
+            b'data: {"choices":[{"delta":{"content":"Found it."}}]}',
+            b"",
+            b"data: [DONE]",
+            b"",
+        ]
+        messages = [{"role": "user", "content": "Search for a page"}]
+
+        with patch("agent_platform.hermes.requests.post", return_value=response) as post:
+            chunks = list(HermesProvider(
+                base_url="http://hermes.local:8642",
+                api_key="test-key",
+            ).chat_stream(
+                provider="openai",
+                model="gpt-4.1",
+                messages=messages,
+                session_key="agent:agent-id:session-id",
+            ))
+
+        self.assertEqual(chunks, [
+            {
+                "type": "tool_progress",
+                "data": {"tool_name": "web_search", "description": "Searching the web"},
+            },
+            {"type": "thinking", "delta": "Checking. "},
+            {"type": "content", "delta": "Found it."},
+            {"type": "done"},
+        ])
+        self.assertEqual(post.call_args.args[0], "http://hermes.local:8642/v1/chat/completions")
+        self.assertEqual(post.call_args.kwargs["json"], {
+            "provider": "openai",
+            "model": "gpt-4.1",
+            "messages": messages,
+            "stream": True,
+        })
+        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-key")
+        self.assertEqual(
+            post.call_args.kwargs["headers"]["X-Hermes-Session-Key"],
+            "agent:agent-id:session-id",
+        )
+        self.assertFalse(post.call_args.kwargs["allow_redirects"])
+        response.close.assert_called_once()
+
+    def test_hermes_provider_rejects_missing_key_and_invalid_streams(self):
+        with self.assertRaisesRegex(Exception, "API server key is not configured"):
+            list(HermesProvider(api_key="").chat_stream(
+                provider="openai",
+                model="gpt-4.1",
+                messages=[{"role": "user", "content": "Hello"}],
+                session_key="agent:session",
+            ))
+
+        response = Mock()
+        response.ok = True
+        response.headers = {"Content-Type": "application/json"}
+        with patch("agent_platform.hermes.requests.post", return_value=response):
+            with self.assertRaisesRegex(ProviderError, "unexpected response"):
+                list(HermesProvider(api_key="test-key").chat_stream(
+                    provider="openai",
+                    model="gpt-4.1",
+                    messages=[{"role": "user", "content": "Hello"}],
+                    session_key="agent:session",
+                ))
+        response.close.assert_called_once()
 
     def test_agent_composer_matches_assistant_chat_controls(self):
         page = self.client.get("/").get_data(as_text=True)

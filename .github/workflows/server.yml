@@ -76,6 +76,7 @@ jobs:
           OWNER_ID: ${{ secrets.OWNER_ID }}
           HERMES_TELEGRAM_BOT_TOKEN: ${{ secrets.HERMES_TELEGRAM_BOT_TOKEN }}
           HERMES_API_SERVER_KEY: ${{ secrets.HERMES_API_SERVER_KEY }}
+          AGENT_CHAT_RUNTIME: ${{ vars.AGENT_CHAT_RUNTIME || 'hermes' }}
           GITHUB_REPO: ${{ github.repository }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
         run: ./scripts/start-bots.sh
