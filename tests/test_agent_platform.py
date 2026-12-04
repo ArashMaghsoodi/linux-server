@@ -67,6 +67,26 @@ class AgentPlatformTests(unittest.TestCase):
             "audit_log",
         }.issubset(tables))
 
+    def test_database_migration_adds_pinned_to_existing_sessions(self):
+        database_path = Path(self.temporary_directory.name) / "legacy-sessions.db"
+        connection = sqlite3.connect(database_path)
+        connection.execute(
+            "CREATE TABLE sessions (id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, "
+            "name TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+        )
+        connection.close()
+
+        AgentPlatformDatabase(str(database_path)).migrate()
+
+        connection = sqlite3.connect(database_path)
+        try:
+            columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(sessions)")
+            }
+        finally:
+            connection.close()
+        self.assertIn("pinned", columns)
+
     def test_database_uses_writable_persistent_directory(self):
         persistent_root = Path(self.temporary_directory.name) / "persistent"
         persistent_root.mkdir()
@@ -150,6 +170,70 @@ class AgentPlatformTests(unittest.TestCase):
             self.client.get(f"/api/agents/registry/{agent_id}").status_code,
             404,
         )
+
+    def test_agent_sessions_can_be_pinned_and_list_pinned_first(self):
+        agent = self.client.post(
+            "/api/agents/registry",
+            json={"name": "Pinned Agent"},
+        ).json["agent"]
+        first = self.client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "First conversation"},
+        ).json["session"]
+        second = self.client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "Second conversation"},
+        ).json["session"]
+
+        pinned = self.client.patch(
+            f"/api/agents/sessions/{first['id']}",
+            json={"pinned": True},
+        )
+
+        self.assertEqual(pinned.status_code, 200)
+        self.assertIs(pinned.json["pinned"], True)
+        sessions = self.client.get(
+            f"/api/agents/{agent['id']}/sessions",
+        ).json["sessions"]
+        self.assertEqual([session["id"] for session in sessions], [first["id"], second["id"]])
+        self.assertIs(sessions[0]["pinned"], True)
+        self.assertIs(sessions[1]["pinned"], False)
+
+    def test_agent_session_pin_requires_a_boolean(self):
+        agent = self.client.post(
+            "/api/agents/registry",
+            json={"name": "Pinned Agent"},
+        ).json["agent"]
+        session = self.client.post(
+            f"/api/agents/{agent['id']}/sessions",
+            json={"name": "First conversation"},
+        ).json["session"]
+
+        response = self.client.patch(
+            f"/api/agents/sessions/{session['id']}",
+            json={"pinned": "yes"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_agent_conversation_rows_include_pin_and_delete_actions(self):
+        page = self.client.get("/").get_data(as_text=True)
+
+        self.assertIn("async function toggleAgentSessionPin(sessionId)", page)
+        self.assertIn("async function deleteAgentSession(sessionId, label)", page)
+        self.assertIn("title: session.pinned ? 'Unpin conversation' : 'Pin conversation'", page)
+        self.assertIn("title: 'Delete conversation'", page)
+        self.assertIn("onclick: () => void toggleAgentSessionPin(session.id)", page)
+        self.assertIn("onclick: () => void deleteAgentSession(session.id, session.name)", page)
+        self.assertIn("session.pinned ? ICONS.pinFilled : ICONS.pin", page)
+        self.assertIn(".agent-session-actions { flex:0 0 auto; display:flex; gap:0; }", page)
+        self.assertIn(".agent-session-action.pin:not(.is-pinned),.agent-session-action.danger", page)
+        self.assertIn(".agent-session-button.is-pinned .agent-session-action.pin", page)
+        self.assertIn(".agent-session-action .lucide-icon { width:12px; height:12px; }", page)
+        self.assertIn("width:22px; height:22px;", page)
+        self.assertIn("border-radius:50%;", page)
+        self.assertIn("role: 'group'", page)
+        self.assertIn("state.agents.sessions = [...pinnedSessions, data.session, ...unpinnedSessions];", page)
 
     def test_agent_creation_accepts_all_manager_settings_in_one_request(self):
         response = self.client.post(

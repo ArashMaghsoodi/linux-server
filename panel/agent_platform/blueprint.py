@@ -942,10 +942,16 @@ def create_agents_blueprint(login_required):
     def list_sessions(agent_id):
         with closing(database.connect()) as connection:
             rows = connection.execute(
-                "SELECT * FROM sessions WHERE agent_id = ? ORDER BY updated_at DESC",
+                "SELECT * FROM sessions WHERE agent_id = ? "
+                "ORDER BY pinned DESC, updated_at DESC",
                 (agent_id,),
             ).fetchall()
-        return jsonify({"sessions": [dict(row) for row in rows]})
+        sessions = []
+        for row in rows:
+            session = dict(row)
+            session["pinned"] = bool(session["pinned"])
+            sessions.append(session)
+        return jsonify({"sessions": sessions})
 
     @blueprint.post("/<agent_id>/sessions")
     def create_session(agent_id):
@@ -968,6 +974,7 @@ def create_agents_blueprint(login_required):
             "id": session_id,
             "agent_id": agent_id,
             "name": name.strip()[:120],
+            "pinned": False,
             "created_at": now,
             "updated_at": now,
         }}), 201
@@ -1729,6 +1736,22 @@ def create_agents_blueprint(login_required):
         if cursor.rowcount == 0:
             return jsonify(error="Session not found"), 404
         return jsonify({"renamed": True})
+
+    @blueprint.patch("/sessions/<session_id>")
+    def pin_session(session_id):
+        payload = request.get_json(silent=True)
+        pinned = payload.get("pinned") if isinstance(payload, dict) else None
+        if not isinstance(pinned, bool):
+            return jsonify(error="Pinned must be a boolean"), 400
+        with closing(database.connect()) as connection:
+            cursor = connection.execute(
+                "UPDATE sessions SET pinned = ? WHERE id = ?",
+                (int(pinned), session_id),
+            )
+            connection.commit()
+        if cursor.rowcount == 0:
+            return jsonify(error="Session not found"), 404
+        return jsonify({"pinned": pinned})
 
     @blueprint.delete("/sessions/<session_id>")
     def delete_session(session_id):

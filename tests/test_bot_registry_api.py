@@ -992,6 +992,14 @@ class BotRegistryApiTests(unittest.TestCase):
         self.assertIn("/api/agents/sessions/${encodeURIComponent(sessionId)}/auto-title", page)
         self.assertIn("Could not generate an AI title:", page)
 
+    def test_agent_auto_title_waits_for_a_successful_reply(self):
+        page = self.client.get("/").get_data(as_text=True)
+
+        self.assertRegex(
+            page,
+            r"if \(firstMessagePersisted && progress\.started && !progress\.failed\s+&& state\.agents\.sessions\.some\(session =>\s+session\.id === active\.sessionId && session\.name === 'New conversation'\)\)\s+\{\s+void autoTitleAgentSession",
+        )
+
     def test_agent_header_name_fits_content_and_marquees_overflow(self):
         response = self.client.get("/")
         page = response.get_data(as_text=True)

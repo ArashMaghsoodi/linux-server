@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
     agent_id TEXT NOT NULL,
     name TEXT NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     FOREIGN KEY(agent_id) REFERENCES agents(id) ON DELETE CASCADE
@@ -198,6 +199,14 @@ class AgentPlatformDatabase:
             if "allowed_hosts" not in columns:
                 connection.execute(
                     "ALTER TABLE agents ADD COLUMN allowed_hosts TEXT NOT NULL DEFAULT '[]'"
+                )
+            session_columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(sessions)").fetchall()
+            }
+            if "pinned" not in session_columns:
+                connection.execute(
+                    "ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"
                 )
         finally:
             connection.close()

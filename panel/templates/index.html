@@ -269,9 +269,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .agent-settings-dialog-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 18px; border-top:1px solid var(--line); }
 .agent-settings-dialog-actions-end { display:flex; justify-content:flex-end; gap:8px; }
 .agent-session-list { display:grid; gap:3px; margin:7px 0 0 8px; padding-left:8px; border-left:1px solid var(--line); }
-.agent-session-button { width:100%; border:0; border-radius:4px; background:transparent; color:var(--text-2); padding:7px 8px; text-align:left; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.agent-session-button:hover { background:var(--surface-2); color:var(--text); }
+.agent-session-button { width:100%; min-width:0; display:flex; align-items:center; gap:4px; padding:3px 4px 3px 8px; border:0; border-radius:4px; background:transparent; color:var(--text-2); text-align:left; }
+.agent-session-button:hover:not(.active) { background:var(--surface-2); color:var(--text); }
 .agent-session-button.active { background:#172421; color:var(--accent-2); }
+.agent-session-open { min-width:0; flex:1; padding:4px 0; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-session-actions { flex:0 0 auto; display:flex; gap:0; }
+.agent-session-action { width:22px; height:22px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:transparent; color:var(--text-3); cursor:pointer; }
+.agent-session-action .lucide-icon { width:12px; height:12px; }
+.agent-session-action.pin:not(.is-pinned),.agent-session-action.danger { opacity:0; visibility:hidden; transition:opacity .16s ease, visibility 0s linear .16s; }
+.agent-session-button:hover .agent-session-action,.agent-session-button:focus-within .agent-session-action { opacity:1; visibility:visible; transition-delay:0s; }
+.agent-session-button.is-pinned .agent-session-action.pin { opacity:1; visibility:visible; }
+.agent-session-action:hover,.agent-session-action.is-pinned { color:var(--accent-2); }
+.agent-session-action:hover { background:var(--surface-3); }
+.agent-session-action.danger:hover { color:var(--bad); }
+@media (hover:none) { .agent-session-action { opacity:1; visibility:visible; } }
+@media (prefers-reduced-motion: reduce) { .agent-session-action { transition:none; } }
 .agent-main { min-width:0; min-height:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; }
 .agent-header { min-height:50px; display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
 .agent-header-identity { display:flex; align-items:baseline; gap:10px; min-width:0; }
@@ -1200,6 +1212,8 @@ const ICON_PATHS = {
     pause: '<rect width="4" height="16" x="6" y="4" rx="1"/><rect width="4" height="16" x="14" y="4" rx="1"/>',
     paperclip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
     pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+    pin: '<path d="m16 3 5 5-5 5v4l-3 3-3-9-7-3 3-3h4l6-5Z"/><path d="m2 22 7-7"/>',
+    pinFilled: '<path fill="currentColor" d="m16 3 5 5-5 5v4l-3 3-3-9-7-3 3-3h4l6-5Z"/><path d="m2 22 7-7"/>',
     play: '<path d="m7 4 13 8-13 8z"/>',
     plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
     refreshCw: '<path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6"/><path d="M18.4 15A7 7 0 0 1 6 18l-2-6"/>',
@@ -5250,13 +5264,38 @@ function renderAgentList() {
                 || agent.name.toLowerCase().includes(query));
             const sessionList = h('div', { class: 'agent-session-list' });
             sessions.forEach(session => {
-                sessionList.append(h('button', {
+                const item = h('div', {
+                    class: `agent-session-button${session.id === state.agents.sessionId ? ' active' : ''}${session.pinned ? ' is-pinned' : ''}`,
+                    role: 'group',
+                    'aria-label': `Conversation ${session.name}`,
+                });
+                item.append(h('button', {
                     type: 'button',
-                    class: `agent-session-button${session.id === state.agents.sessionId ? ' active' : ''}`,
+                    class: 'agent-session-open',
                     text: session.name,
                     title: session.name,
                     onclick: () => openAgentSession(session.id),
                 }));
+                const actions = h('span', { class: 'agent-session-actions' });
+                actions.append(h('button', {
+                    type: 'button',
+                    class: `agent-session-action pin${session.pinned ? ' is-pinned' : ''}`,
+                    title: session.pinned ? 'Unpin conversation' : 'Pin conversation',
+                    'aria-label': session.pinned ? 'Unpin conversation' : 'Pin conversation',
+                    'aria-pressed': String(!!session.pinned),
+                    html: session.pinned ? ICONS.pinFilled : ICONS.pin,
+                    onclick: () => void toggleAgentSessionPin(session.id),
+                }));
+                actions.append(h('button', {
+                    type: 'button',
+                    class: 'agent-session-action danger',
+                    title: 'Delete conversation',
+                    'aria-label': 'Delete conversation',
+                    html: ICONS.trash,
+                    onclick: () => void deleteAgentSession(session.id, session.name),
+                }));
+                item.append(actions);
+                sessionList.append(item);
             });
             if (state.agents.newChat) {
                 sessionList.append(h('div', { class: 'log-meta agent-new-chat-label', text: 'New chat · first message creates session' }));
@@ -5715,6 +5754,58 @@ async function openAgentSession(sessionId) {
     }
 }
 
+async function toggleAgentSessionPin(sessionId) {
+    const session = state.agents.sessions.find(item => item.id === sessionId);
+    if (!session) return;
+    try {
+        const data = await apiJson(
+            `/api/agents/sessions/${encodeURIComponent(sessionId)}`,
+            jsonOptions('PATCH', { pinned: !session.pinned }),
+            'Could not update conversation pin',
+        );
+        if (typeof data.pinned !== 'boolean') {
+            throw new Error('The server returned an invalid pin state.');
+        }
+        const updated = state.agents.sessions.map(item =>
+            item.id === sessionId ? { ...item, pinned: data.pinned } : item);
+        state.agents.sessions = [
+            ...updated.filter(item => item.pinned),
+            ...updated.filter(item => !item.pinned),
+        ];
+        renderAgentList();
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
+async function deleteAgentSession(sessionId, label) {
+    if (state.agents.request?.sessionId === sessionId) {
+        showToast('Stop the current response before deleting this conversation.', 'error');
+        return;
+    }
+    if (!confirm(`Delete "${label}"?\n\nThis permanently removes the conversation and its messages.`)) return;
+    try {
+        await apiJson(
+            `/api/agents/sessions/${encodeURIComponent(sessionId)}`,
+            { method: 'DELETE' },
+            'Could not delete conversation',
+        );
+        state.agents.sessions = state.agents.sessions.filter(session => session.id !== sessionId);
+        if (state.agents.sessionId === sessionId) {
+            state.agents.sessionId = '';
+            state.agents.newChat = true;
+            state.agents.messages = [];
+            clearAgentAttachments();
+            renderAgentMessages();
+            setAgentActivity('');
+        }
+        renderAgentList();
+        showToast('Conversation deleted.');
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
 async function saveAgentSettings() {
     const isCreating = state.agents.settingsMode === 'create';
     const agentId = state.agents.settingsAgentId;
@@ -5836,7 +5927,9 @@ async function createAgentSession(signal) {
         );
         state.agents.sessionId = data.session.id;
         state.agents.newChat = false;
-        state.agents.sessions.unshift(data.session);
+        const pinnedSessions = state.agents.sessions.filter(session => session.pinned);
+        const unpinnedSessions = state.agents.sessions.filter(session => !session.pinned);
+        state.agents.sessions = [...pinnedSessions, data.session, ...unpinnedSessions];
         renderAgentList();
         return true;
     } catch (error) {
@@ -6159,7 +6252,6 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
     if (state.agents.request) return;
     const input = $('agent-input');
     const agentIdForRequest = state.agents.selectedId;
-    const isNewConversation = !state.agents.sessionId;
     const content = regenerate
         ? [...state.agents.messages].reverse().find(message => message.role === 'user')?.content || ''
         : serializeAgentInput().trim();
@@ -6304,7 +6396,9 @@ async function sendAgentMessage({ regenerate = false, previousMessage = null } =
             state.agents.request = null;
             setAgentComposerBusy(false);
         }
-        if (isNewConversation && firstMessagePersisted && active.sessionId) {
+        if (firstMessagePersisted && progress.started && !progress.failed
+            && state.agents.sessions.some(session =>
+                session.id === active.sessionId && session.name === 'New conversation')) {
             void autoTitleAgentSession(active.sessionId, agentIdForRequest);
         }
     }
