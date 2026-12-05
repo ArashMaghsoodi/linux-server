@@ -385,6 +385,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .model-capability { position:relative; width:15px; height:15px; display:inline-flex; align-items:center; justify-content:center; color:var(--text-3); }
 .model-capability svg { width:14px; height:14px; }
 .model-capability.supported { color:var(--accent); }
+.model-capability.mixed { color:#e4bd72; }
 .model-capability-marker { position:absolute; right:-3px; bottom:-4px; padding:0 2px; border-radius:3px; background:#11171a; font-family:var(--sans); font-size:8px; font-weight:700; line-height:11px; }
 .combo-option { width:100%; border:0; background:transparent; color:#b8c2c3; text-align:left; padding:7px 8px; cursor:pointer; border-radius:3px; font-family:var(--mono); font-size:10px; }
 .combo-option:hover, .combo-option[aria-selected=true] { background:#1b272b; color:#eff4f3; }
@@ -433,6 +434,108 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .log-state { display:flex; align-items:center; gap:6px; color:#738083; font-family:var(--mono); font-size:9px; }
 .log-state-dot, .model-status-dot { width:6px; height:6px; border-radius:50%; background:var(--status-color,#7a8688); box-shadow:0 0 0 2px var(--status-glow,rgba(122,134,136,.12)); animation:status-pulse 1.8s ease-in-out infinite; }
 .console-body { min-height:270px; }
+.model-manager { padding:14px; }
+.model-manager-header { display:flex; align-items:stretch; gap:16px; margin-bottom:12px; }
+.model-manager-copy { min-width:0; flex:1 1 auto; display:flex; flex-direction:column; justify-content:space-between; gap:12px; }
+.model-manager-title { font-size:17px; font-weight:650; letter-spacing:-.02em; }
+.model-manager-description { margin-top:4px; max-width:620px; color:var(--text-3); font-size:11px; line-height:1.5; }
+.model-search-wrap { position:relative; display:flex; align-items:stretch; flex:1 1 auto; width:100%; min-width:190px; }
+.model-search-wrap .field { flex:1 1 auto; width:100%; padding-left:32px; }
+.model-search-icon { position:absolute; top:50%; left:10px; display:flex; align-items:center; justify-content:center; width:14px; height:14px; transform:translateY(-50%); color:#728084; pointer-events:none; }
+.model-resource-strip { flex:0 0 230px; display:flex; flex-direction:column; gap:1px; margin:0; border:1px solid var(--line); background:var(--line); }
+.model-resource { flex:1 1 0; min-width:0; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; background:#101619; }
+.model-resource-label { flex:1 1 auto; color:var(--text-3); font-size:8px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.model-resource-value { flex:0 0 auto; margin:0; color:#d5dddd; font-family:var(--mono); font-size:11px; text-align:right; }
+.model-retention-note { margin:0 0 12px; padding:8px 10px; border-left:2px solid #8e7547; background:#1c1a14; color:#c8b78f; font-size:10px; line-height:1.5; }
+.model-manager-layout { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr); gap:1px; border:1px solid var(--line); background:var(--line); }
+.model-panel { min-width:0; background:#0f1417; }
+.model-panel-header { min-height:43px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 11px; border-bottom:1px solid var(--line); }
+.model-manager-layout > .model-panel > .model-panel-header { min-height:49px; }
+.model-panel-title { color:#b9c4c5; font-size:10px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; }
+.model-catalog-controls { position:relative; min-width:0; display:flex; align-items:center; gap:8px; }
+.model-filter-trigger { position:relative; width:30px; min-width:30px; height:28px; display:grid; place-items:center; padding:0; color:#aebbbc; }
+.model-filter-trigger .lucide-icon { width:15px; height:15px; }
+.model-filter-trigger[data-active=true] { border-color:#47756d; color:#a7d7c6; }
+.model-filter-active-count { position:absolute; top:-5px; right:-5px; min-width:14px; height:14px; display:grid; place-items:center; padding:0 3px; border:1px solid #0f1417; border-radius:8px; background:#47756d; color:#f0f7f3; font-family:var(--mono); font-size:8px; line-height:1; }
+.model-filter-panel { position:absolute; top:calc(100% + 8px); right:0; z-index:40; width:min(340px,calc(100vw - 32px)); max-height:min(70vh,560px); overflow:auto; padding:12px; border:1px solid #354147; border-radius:6px; background:#101619; box-shadow:0 18px 45px rgba(0,0,0,.42); }
+.model-filter-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-bottom:9px; border-bottom:1px solid var(--line); }
+.model-filter-panel-title { margin:0; color:#d5dddd; font-size:12px; font-weight:650; }
+.model-filter-close { width:26px; height:26px; min-width:26px; display:grid; place-items:center; padding:0; }
+.model-filter-close .lucide-icon { width:14px; height:14px; }
+.model-filter-section { margin-top:12px; }
+.model-filter-label,.model-filter-capabilities legend { display:block; margin-bottom:6px; color:#b9c4c5; font-size:9px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+.model-filter-select { width:100%; min-height:32px; padding:6px 8px; color:#dce3e2; font-size:10px; }
+.model-filter-capabilities { min-width:0; margin:12px 0 0; padding:0; border:0; }
+.model-filter-capabilities legend { padding:0; }
+.model-filter-capability-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 10px; }
+.model-filter-capability { display:flex; align-items:center; gap:7px; color:#c0caca; font-size:10px; }
+.model-filter-capability input { accent-color:var(--accent); }
+.model-filter-note,.model-filter-range-unit { color:#8d9b9d; }
+.model-filter-note { margin:6px 0 0; font-size:9px; line-height:1.4; }
+.model-filter-range { margin-top:12px; }
+.model-filter-range-heading { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:6px; color:#b9c4c5; font-size:9px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+.model-filter-range-unit { color:var(--text-3); font-size:8px; font-weight:500; letter-spacing:0; text-transform:none; }
+.model-filter-range-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.model-filter-range-field { min-width:0; display:flex; align-items:center; gap:6px; color:var(--text-3); font-size:9px; }
+.model-filter-range-field .field { min-width:0; min-height:30px; padding:5px 7px; font-size:10px; }
+.model-filter-panel .field::placeholder { color:#8d9b9d; }
+.model-filter-error { margin:8px 0 0; color:#e0a09b; font-size:9px; line-height:1.4; }
+.model-filter-panel-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:12px; padding-top:9px; border-top:1px solid var(--line); }
+.model-filter-panel-actions .btn { min-height:28px; padding:5px 9px; font-size:9px; }
+.model-catalog-list { min-height:230px; max-height:430px; overflow:auto; }
+.model-catalog-item { width:100%; min-width:0; display:flex; align-items:flex-start; justify-content:flex-start; gap:8px; padding:11px; border:0; border-bottom:1px solid #20292d; background:transparent; color:var(--text); text-align:left; cursor:pointer; }
+.model-catalog-item:hover { background:#151d20; }
+.model-catalog-item[aria-pressed=true] { background:#172421; box-shadow:inset 2px 0 var(--accent); }
+.model-catalog-copy { min-width:0; flex:0 1 auto; }
+.model-catalog-name { display:block; overflow-wrap:anywhere; color:#d7e0df; font-size:11px; font-weight:650; }
+.model-catalog-meta { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:6px; color:var(--text-3); font-family:var(--mono); font-size:9px; }
+.model-catalog-stat { flex:0 0 auto; display:flex; flex-direction:column; align-items:flex-end; gap:4px; margin-left:auto; color:#9ba9aa; font-family:var(--mono); font-size:9px; white-space:nowrap; }
+.model-catalog-stat .model-capabilities { gap:5px; }
+.model-capability.capability-vision.supported { color:#e4b451; }
+.model-capability.capability-tools.supported { color:#72aaf0; }
+.model-capability.capability-reasoning.supported { color:#58c58a; }
+.model-catalog-context { color:#9ba9aa; font-size:8px; }
+.model-catalog-icon { width:24px; height:24px; flex:0 0 24px; display:grid; place-items:center; overflow:hidden; border:1px solid #2c4144; border-radius:5px; background:#121d1f; color:var(--accent); }
+.model-catalog-logo { display:block; width:100%; height:100%; object-fit:cover; }
+.model-catalog-logo-fallback { display:none; width:100%; height:100%; place-items:center; color:#b8c2c3; font-size:11px; font-weight:650; }
+.model-catalog-icon.is-unavailable .model-catalog-logo { display:none; }
+.model-catalog-icon.is-unavailable .model-catalog-logo-fallback { display:grid; }
+.model-inline-status { padding:16px 12px; color:var(--text-3); font-size:11px; line-height:1.5; }
+.model-inline-status.error { color:#e0a09b; }
+.model-detail { min-height:230px; max-height:475px; overflow:auto; padding:12px; }
+.model-detail-title { margin:0; color:#e0e8e7; font-size:14px; font-weight:650; overflow-wrap:anywhere; }
+.model-detail-description { margin:6px 0 12px; color:var(--text-3); font-size:10px; line-height:1.5; }
+.model-detail-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; margin-bottom:12px; background:var(--line); border:1px solid var(--line); }
+.model-detail-stat { min-width:0; padding:8px; background:#11171a; }
+.model-detail-stat span,.model-detail-stat strong { display:block; overflow-wrap:anywhere; }
+.model-detail-stat span { color:var(--text-3); font-size:8px; letter-spacing:.08em; text-transform:uppercase; }
+.model-detail-stat strong { margin-top:4px; color:#cbd5d4; font-family:var(--mono); font-size:10px; font-weight:500; }
+.model-files-title { margin:12px 0 6px; color:#8d9a9c; font-size:9px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.model-file-list { display:grid; gap:6px; }
+.model-file-option { min-width:0; padding:9px; border:1px solid var(--line); background:#11171a; }
+.model-file-top { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.model-file-name { min-width:0; color:#cbd5d4; font-family:var(--mono); font-size:9px; overflow-wrap:anywhere; }
+.model-file-size { flex:0 0 auto; color:#849194; font-family:var(--mono); font-size:9px; white-space:nowrap; }
+.model-fit-status { margin-top:6px; color:#8e9b9d; font-size:9px; line-height:1.45; }
+.model-fit-status[data-fit=allowed] { color:var(--good); }
+.model-fit-status[data-fit=blocked] { color:#d9b46c; }
+.model-file-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; }
+.model-file-actions .btn { flex:0 0 auto; }
+.model-subsection { margin-top:14px; border:1px solid var(--line); background:#0f1417; }
+.model-subsection .model-panel-header { background:#11171a; }
+.model-job-list,.model-installed-list { display:grid; }
+.model-job-item,.model-installed-item { min-width:0; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 11px; border-top:1px solid #20292d; }
+.model-job-copy,.model-installed-copy { min-width:0; flex:1; }
+.model-job-name,.model-installed-name { display:block; color:#cdd7d6; font-family:var(--mono); font-size:10px; overflow-wrap:anywhere; }
+.model-job-meta,.model-installed-meta { display:block; margin-top:4px; color:var(--text-3); font-size:9px; line-height:1.45; }
+.model-job-progress { width:100%; height:4px; display:block; margin-top:7px; border:0; appearance:none; background:#263136; }
+.model-job-progress::-webkit-progress-bar { background:#263136; }
+.model-job-progress::-webkit-progress-value { background:var(--accent); }
+.model-job-progress::-moz-progress-bar { background:var(--accent); }
+.model-job-item[data-status=failed] .model-job-meta { color:var(--bad); }
+.model-job-item[data-status=completed] .model-job-meta { color:var(--good); }
+.model-installed-actions { display:flex; flex:0 0 auto; gap:6px; }
+.model-manager-error { margin:10px 0 0; color:#e0a09b; font-size:10px; line-height:1.45; }
 .terminal-toolbar { justify-content:flex-end; }
 .terminal-toolbar #terminal-interrupt { display:none; }
 .terminal-status { display:flex; align-items:center; gap:7px; margin-right:auto; color:var(--text-3); font-family:var(--mono); font-size:10px; }
@@ -739,8 +842,22 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
   .assistant-chat.drawer-open .assistant-sidebar-backdrop { display:block; position:absolute; inset:0; z-index:19; background:rgba(0,0,0,.5); }
   .assistant-drawer-toggle { display:inline-flex; }
   .assistant-sidebar.collapsed { transform:translateX(-105%); }
+  .model-manager { padding:10px; }
+  .model-manager-header { align-items:stretch; flex-direction:column; }
+  .model-manager-copy { gap:10px; }
+  .model-search-wrap { flex:1 1 auto; min-width:0; }
+  .model-resource-strip { flex:0 0 auto; width:100%; }
+  .model-resource { flex:0 0 auto; }
+  .model-manager-layout { grid-template-columns:minmax(0,1fr); }
+  .model-catalog-list { max-height:270px; }
+  .model-detail { max-height:none; }
+  .model-job-item,.model-installed-item { align-items:flex-start; }
+  .model-installed-item { flex-direction:column; }
 }
 @media (max-width:520px) {
+  .model-manager .model-panel-header { flex-wrap:wrap; }
+  .model-catalog-controls { flex:1 1 100%; justify-content:flex-end; }
+  .model-filter-panel { left:0; right:auto; width:min(340px,calc(100vw - 48px)); }
   .top-actions .btn { display:inline-flex; width:32px; min-width:32px; padding:6px; gap:0; }
   .top-actions .btn > span:last-child { display:none; }
   .console-toolbar #log-count { display:none; }
@@ -814,6 +931,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
       <button class="tab-btn" data-tab="assistant" type="button"><span class="tab-icon">04</span><span class="tab-span">Assistant</span></button>
       <button class="tab-btn" data-tab="terminal" type="button"><span class="tab-icon">05</span><span class="tab-span">Terminal</span></button>
       <button class="tab-btn" data-tab="agents" type="button"><span class="tab-icon">06</span><span class="tab-span">Agents</span></button>
+      <button class="tab-btn" data-tab="models" type="button"><span class="tab-icon">07</span><span class="tab-span">Models</span></button>
     </nav>
     <div class="rail-spacer"></div>
     <div class="host-mini">
@@ -915,6 +1033,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
             <button class="tab-btn" data-tab="assistant" type="button"><span class="tab-icon">04</span><span class="tab-span">Assistant</span></button>
             <button class="tab-btn" data-tab="terminal" type="button"><span class="tab-icon">05</span><span class="tab-span">Terminal</span></button>
             <button class="tab-btn" data-tab="agents" type="button"><span class="tab-icon">06</span><span class="tab-span">Agents</span></button>
+            <button class="tab-btn" data-tab="models" type="button"><span class="tab-icon">07</span><span class="tab-span">Models</span></button>
           </div>
           <div class="console-right" id="bot-select-wrapper"><select class="bot-select field" id="bot-select"><option value="panel">Management Panel</option><option value="ollama">Ollama</option><option value="hermes">Hermes Gateway</option><option value="status-bot">Status Bot</option></select></div>
         </div>
@@ -999,6 +1118,121 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
                   </div>
                 </div>
               </main>
+            </div>
+          </div>
+        </div>
+
+        <div hidden id="tab-models">
+          <div class="console-body">
+            <div class="model-manager">
+              <div class="model-manager-header">
+                <div class="model-manager-copy">
+                  <div>
+                    <div class="model-manager-title">Model management</div>
+                    <div class="model-manager-description">Browse public GGUF models on Hugging Face, check this server’s estimated fit, and import compatible files into Ollama.</div>
+                  </div>
+                  <label class="model-search-wrap">
+                    <span aria-hidden="true" class="model-search-icon" data-lucide="search"></span>
+                    <input aria-label="Search public GGUF models" autocomplete="off" class="field" id="model-search" placeholder="Search Hugging Face models…" type="search">
+                  </label>
+                </div>
+                <div aria-live="polite" class="model-resource-strip" id="model-resources" role="status">
+                  <div class="model-resource"><div class="model-resource-label">Server RAM</div><div class="model-resource-value">Loading…</div></div>
+                  <div class="model-resource"><div class="model-resource-label">Model storage free</div><div class="model-resource-value">Loading…</div></div>
+                  <div class="model-resource"><div class="model-resource-label">Ollama context</div><div class="model-resource-value">Loading…</div></div>
+                  <div class="model-resource"><div class="model-resource-label">Storage status</div><div class="model-resource-value">Loading…</div></div>
+                </div>
+              </div>
+              <p class="model-retention-note">For models to survive redeployments, configure <code>OLLAMA_MODELS</code> on persistent server storage. The current runner cache is best-effort and does not guarantee retention.</p>
+              <div class="model-manager-layout">
+                <section aria-label="Public GGUF model catalog" class="model-panel">
+                  <div class="model-panel-header">
+                    <span class="model-panel-title">Hugging Face GGUF catalog</span>
+                    <div class="model-catalog-controls">
+                      <button aria-controls="model-filter-panel" aria-expanded="false" aria-label="Open model catalog filters" class="btn model-filter-trigger" data-active="false" id="model-filter-open" type="button">
+                        <span data-lucide="funnel"></span>
+                        <span aria-hidden="true" class="model-filter-active-count" hidden id="model-filter-active-count"></span>
+                      </button>
+                      <div aria-labelledby="model-filter-title" aria-modal="false" class="model-filter-panel" hidden id="model-filter-panel" role="dialog">
+                        <div class="model-filter-panel-heading">
+                          <h3 class="model-filter-panel-title" id="model-filter-title">Catalog filters</h3>
+                          <button aria-label="Close model filters" class="btn model-filter-close" id="model-filter-close" type="button"><span data-lucide="x"></span></button>
+                        </div>
+                        <div class="model-filter-section">
+                          <label class="model-filter-label" for="model-filter-type">Model type</label>
+                          <select class="field model-filter-select" id="model-filter-type">
+                            <option value="">All types</option>
+                          </select>
+                        </div>
+                        <fieldset class="model-filter-capabilities">
+                          <legend>Capabilities</legend>
+                          <div class="model-filter-capability-list">
+                            <label class="model-filter-capability"><input id="model-filter-capability-vision" type="checkbox" value="vision">Vision input</label>
+                            <label class="model-filter-capability"><input id="model-filter-capability-tools" type="checkbox" value="tools">Tool calling</label>
+                            <label class="model-filter-capability"><input id="model-filter-capability-reasoning" type="checkbox" value="reasoning">Reasoning</label>
+                          </div>
+                          <p class="model-filter-note">Models must explicitly support every selected capability.</p>
+                        </fieldset>
+                        <div class="model-filter-range">
+                          <div class="model-filter-range-heading"><span>Parameter count</span><span class="model-filter-range-unit">Billions (B)</span></div>
+                          <div class="model-filter-range-fields">
+                            <label class="model-filter-range-field">Min<input aria-label="Minimum parameter count in billions" class="field" id="model-filter-min-parameters" min="0" placeholder="Any" step="any" type="number"></label>
+                            <label class="model-filter-range-field">Max<input aria-label="Maximum parameter count in billions" class="field" id="model-filter-max-parameters" min="0" placeholder="Any" step="any" type="number"></label>
+                          </div>
+                        </div>
+                        <div class="model-filter-range">
+                          <div class="model-filter-range-heading"><span>Context window</span><span class="model-filter-range-unit">Thousands of tokens (K)</span></div>
+                          <div class="model-filter-range-fields">
+                            <label class="model-filter-range-field">Min<input aria-label="Minimum context window in thousands of tokens" class="field" id="model-filter-min-context" min="0" placeholder="Any" step="any" type="number"></label>
+                            <label class="model-filter-range-field">Max<input aria-label="Maximum context window in thousands of tokens" class="field" id="model-filter-max-context" min="0" placeholder="Any" step="any" type="number"></label>
+                          </div>
+                        </div>
+                        <p aria-live="polite" class="model-filter-error" hidden id="model-filter-error" role="alert"></p>
+                        <p class="model-filter-note">Models without reported values are hidden when a range is set.</p>
+                        <div class="model-filter-panel-actions">
+                          <button class="btn" id="model-filter-reset" type="button">Reset filters</button>
+                          <button class="btn btn-start" id="model-filter-done" type="button">Done</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div aria-live="polite" class="model-catalog-list" id="model-catalog" role="list">
+                    <div class="model-inline-status" role="status">Search public GGUF models to get started.</div>
+                  </div>
+                  <div class="model-panel-header" id="model-more-wrap" hidden>
+                    <button class="btn" id="model-more-btn" type="button">Load more models</button>
+                    <span class="model-panel-count">Results are limited to five pages.</span>
+                  </div>
+                </section>
+                <section aria-label="Selected model details" class="model-panel">
+                  <div class="model-panel-header">
+                    <span class="model-panel-title">Model details</span>
+                    <span class="model-panel-count" id="model-detail-count">Choose a model</span>
+                  </div>
+                  <div aria-live="polite" class="model-detail" id="model-detail">
+                    <div class="model-inline-status" role="status">Select a catalog entry to inspect files, quantization, and server-fit estimates.</div>
+                  </div>
+                </section>
+              </div>
+              <section aria-label="Model download and import jobs" class="model-subsection">
+                <div class="model-panel-header">
+                  <span class="model-panel-title">Downloads and imports</span>
+                  <button aria-label="Refresh model jobs" class="btn btn-compact" id="model-jobs-refresh" type="button"><span data-lucide="refreshCw"></span><span>Refresh</span></button>
+                </div>
+                <div aria-live="polite" class="model-job-list" id="model-jobs" role="list">
+                  <div class="model-inline-status" role="status">No model jobs yet.</div>
+                </div>
+              </section>
+              <section aria-label="Installed Ollama models" class="model-subsection">
+                <div class="model-panel-header">
+                  <span class="model-panel-title">Installed on this server</span>
+                  <button aria-label="Refresh installed models" class="btn btn-compact" id="model-installed-refresh" type="button"><span data-lucide="refreshCw"></span><span>Refresh</span></button>
+                </div>
+                <div aria-live="polite" class="model-installed-list" id="model-installed" role="list">
+                  <div class="model-inline-status" role="status">Loading installed Ollama models…</div>
+                </div>
+              </section>
+              <div aria-live="assertive" class="model-manager-error" hidden id="model-manager-error" role="alert"></div>
             </div>
           </div>
         </div>
@@ -1167,7 +1401,7 @@ dialog::backdrop { background:rgba(4,7,8,.72); }
 const POLL_STATUS_MS = 3000;
 const POLL_LOGS_MS = 5000;
 const POLL_ASSISTANT_MS = 15000;
-const TAB_IDS = ['assistant', 'logs', 'env', 'files', 'terminal'];
+const TAB_IDS = ['assistant', 'logs', 'env', 'files', 'terminal', 'models'];
 const ALL_TAB_IDS = [...TAB_IDS, 'agents'];
 const TERMINAL_PROMPT = /^[\w.-]+@[\w.-]+:[^\r\n]*[$#]\s*$/;
 const DEFAULT_CHAT_TITLE = 'New chat';
@@ -1193,12 +1427,15 @@ const ICON_PATHS = {
     bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
     bookOpen: '<path d="M12 7v14"/><path d="M3 18V5a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2v13"/><path d="M3 18a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2"/>',
     bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+    brain: '<path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/><path d="M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294"/><path d="M17.996 5.125a4 4 0 0 1 2.526 5.77"/><path d="M18 18a4 4 0 0 0 2-7.465"/><path d="M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517"/><path d="M6 18a4 4 0 0 1-2-7.465"/><path d="M6.004 5.125a4 4 0 0 0-2.526 5.77"/>',
+    box: '<path d="m21 8-9-5-9 5v8l9 5 9-5Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
     chart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
     chevronDown: '<path d="m6 9 6 6 6-6"/>',
     chevronLeft: '<path d="m15 18-6-6 6-6"/>',
     chevronRight: '<path d="m9 18 6-6-6-6"/>',
     copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
     file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h8"/>',
     funnel: '<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.74 1.67l7.225 7.99A2 2 0 0 1 10 14z"/>',
     folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
@@ -1290,6 +1527,40 @@ const state = {
     env: { data: {}, masked: true, notice: '' },
     files: { path: '', parent: null, query: '', searchTimer: null, searchRequestId: 0, pendingDelete: null, previews: [], activePreviewPath: '', previewRequestId: 0 },
     terminal: { instance: null, fitAddon: null, socket: null, connecting: false },
+    models: {
+        csrfToken: '',
+        resources: null,
+        resourcesError: '',
+        catalog: [],
+        catalogError: '',
+        catalogLoading: false,
+        catalogLimitReached: false,
+        catalogRequestId: 0,
+        filterSearchId: 0,
+        filterSearchActive: false,
+        query: '',
+        filters: {
+            type: '',
+            capabilities: [],
+            minParameters: '',
+            maxParameters: '',
+            minContext: '',
+            maxContext: '',
+        },
+        page: 1,
+        hasMore: false,
+        selectedModelId: '',
+        detail: null,
+        detailError: '',
+        detailRequestId: 0,
+        contextObserver: null,
+        installed: [],
+        installedError: '',
+        jobs: [],
+        jobsError: '',
+        searchTimer: null,
+        pollTimer: null,
+    },
     agents: {
         runtime: 'hermes',
         selectedId: '',
@@ -2641,10 +2912,11 @@ const selectedTarget = () => {
 
 function switchTab(tab) {
     state.tab = tab;
+    syncModelJobPolling();
     syncBotSelectOptions();
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
     ALL_TAB_IDS.forEach(id => { $(`tab-${id}`).hidden = id !== tab; });
-    $('bot-select-wrapper').hidden = tab === 'files' || tab === 'assistant' || tab === 'terminal' || tab === 'agents';
+    $('bot-select-wrapper').hidden = tab === 'files' || tab === 'assistant' || tab === 'terminal' || tab === 'agents' || tab === 'models';
     reloadActiveTab();
 }
 
@@ -2681,6 +2953,7 @@ function reloadActiveTab() {
     else if (state.tab === 'assistant') openAssistantTab();
     else if (state.tab === 'terminal') openTerminalTab();
     else if (state.tab === 'agents') openAgentsTab();
+    else if (state.tab === 'models') openModelsTab();
 }
 
 function setTerminalStatus(stateName, label) {
@@ -4569,12 +4842,18 @@ function renderModelList(filter) {
         : [h('div', { class: 'model-combo-empty', text: 'No matching models - your typed ID will be used as-is.' })]));
 }
 
-function modelCapabilityBadge(icon, label, supported) {
-    const state = supported === true ? 'supported' : supported === false ? 'unsupported' : 'unknown';
-    const status = supported === true ? 'supported' : supported === false ? 'not supported' : 'not reported';
-    const marker = supported === false ? '×' : supported == null ? '?' : '';
+function modelCapabilityBadge(icon, label, supported, capability = '') {
+    const state = supported === true ? 'supported'
+        : supported === false ? 'unsupported'
+            : supported === 'mixed' ? 'mixed' : 'unknown';
+    const status = supported === true ? 'supported'
+        : supported === false ? 'not supported'
+            : supported === 'mixed' ? 'mixed support' : 'not reported';
+    const marker = supported === false ? '×'
+        : supported === 'mixed' ? '~'
+            : supported == null ? '?' : '';
     const badge = h('span', {
-        class: `model-capability ${state}`,
+        class: `model-capability${capability ? ` capability-${capability}` : ''} ${state}`,
         role: 'img',
         'aria-label': `${label}: ${status}`,
         title: `${label}: ${status}`,
@@ -6588,6 +6867,848 @@ function toggleAgentSidebar() {
     button.innerHTML = collapsed ? ICONS.chevronRight : ICONS.chevronLeft;
 }
 
+/* 7c. Model management ----------------------------------------------------- */
+function formatModelBytes(value) {
+    if (!Number.isFinite(value) || value < 0) return 'Unavailable';
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    let size = value;
+    let unit = 0;
+    while (size >= 1024 && unit < units.length - 1) {
+        size /= 1024;
+        unit += 1;
+    }
+    return `${size.toFixed(unit ? 1 : 0)} ${units[unit]}`;
+}
+
+function formatModelCount(value) {
+    return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
+}
+
+function displayCatalogModelName(repoId) {
+    const repositoryName = typeof repoId === 'string' ? repoId.split('/').pop() : '';
+    const displayName = repositoryName
+        .replace(/lm[\s._-]*studio[\s._-]*/gi, '')
+        .replace(/[-_.\s]{2,}/g, '-')
+        .replace(/^[-_.\s]+|[-_.\s]+$/g, '');
+    return displayName || 'Model';
+}
+
+function modelJobIsActive(job) {
+    return ['queued', 'downloading', 'importing', 'verifying'].includes(job.status);
+}
+
+function setModelManagerError(message = '') {
+    const error = $('model-manager-error');
+    error.textContent = message;
+    error.hidden = !message;
+}
+
+function renderModelResources() {
+    const resources = state.models.resources;
+    const fields = [
+        ['Server RAM', resources?.total_ram_bytes == null ? 'Unavailable' : formatModelBytes(resources.total_ram_bytes)],
+        ['Model storage free', resources?.free_disk_bytes == null ? 'Unavailable' : formatModelBytes(resources.free_disk_bytes)],
+        ['Ollama context', resources?.context_length ? `${formatModelCount(resources.context_length)} tokens` : 'Not configured'],
+        ['Storage status', resources?.model_storage_available ? 'Writable' : 'Unavailable'],
+    ];
+    const container = $('model-resources');
+    container.replaceChildren(...fields.map(([label, value]) => {
+        const resource = h('div', { class: 'model-resource' });
+        resource.append(
+            h('div', { class: 'model-resource-label', text: label }),
+            h('div', { class: 'model-resource-value', text: value }),
+        );
+        return resource;
+    }));
+    if (state.models.resourcesError) {
+        container.append(h('div', { class: 'model-inline-status error', role: 'alert', text: state.models.resourcesError }));
+    }
+}
+
+function parseModelParameterCount(value) {
+    if (typeof value !== 'string') return null;
+    const match = value.match(/^(?:(\d+(?:\.\d+)?)\s*[x×]\s*)?(?:[AE])?(\d+(?:\.\d+)?)\s*([BM])(?:-[AE]\d+(?:\.\d+)?[BM])?$/i);
+    if (!match) return null;
+    const expertCount = Number(match[1] || 1);
+    const size = Number(match[2]);
+    const parameterCount = expertCount * size * (match[3].toUpperCase() === 'M' ? 0.001 : 1);
+    return Number.isFinite(parameterCount) ? parameterCount : null;
+}
+
+function filterModelCatalog(models, filters) {
+    const minParameters = filters.minParameters === '' ? null : Number(filters.minParameters);
+    const maxParameters = filters.maxParameters === '' ? null : Number(filters.maxParameters);
+    const minContext = filters.minContext === '' ? null : Number(filters.minContext) * 1024;
+    const maxContext = filters.maxContext === '' ? null : Number(filters.maxContext) * 1024;
+    const hasContextRange = minContext !== null || maxContext !== null;
+
+    return models.filter(model => {
+        if (filters.type && (model.pipeline_tag || 'unknown') !== filters.type) return false;
+        const capabilities = model.capabilities && typeof model.capabilities === 'object' && !Array.isArray(model.capabilities)
+            ? model.capabilities
+            : {};
+        if (filters.capabilities.some(capability => capabilities[capability] !== true)) return false;
+
+        const parameterCount = parseModelParameterCount(model.parameter_count);
+        if (minParameters !== null && (parameterCount === null || parameterCount < minParameters)) return false;
+        if (maxParameters !== null && (parameterCount === null || parameterCount > maxParameters)) return false;
+
+        const contextLength = Number.isSafeInteger(model.context_length) && model.context_length > 0
+            ? model.context_length
+            : null;
+        if (hasContextRange && contextLength === null) {
+            return model.context_status !== 'loaded' && model.context_status !== 'error';
+        }
+        if (minContext !== null && contextLength < minContext) return false;
+        if (maxContext !== null && contextLength > maxContext) return false;
+        return true;
+    });
+}
+
+function renderModelFilterButton() {
+    const filters = state.models.filters;
+    const activeCount = activeModelFilterCount(filters);
+    const count = $('model-filter-active-count');
+    count.textContent = String(activeCount);
+    count.hidden = activeCount === 0;
+    const button = $('model-filter-open');
+    button.dataset.active = String(activeCount > 0);
+    button.setAttribute('aria-label', `Model catalog filters${activeCount ? `, ${activeCount} active` : ''}`);
+}
+
+function activeModelFilterCount(filters) {
+    return Number(Boolean(filters.type))
+        + filters.capabilities.length
+        + Number(Boolean(filters.minParameters || filters.maxParameters))
+        + Number(Boolean(filters.minContext || filters.maxContext));
+}
+
+function hasActiveModelFilters(filters = state.models.filters) {
+    return activeModelFilterCount(filters) > 0;
+}
+
+function clearFilteredSelectedModel(filteredModels) {
+    const selectedModel = state.models.catalog.find(model => model.id === state.models.selectedModelId);
+    if (!selectedModel || filteredModels.includes(selectedModel)) return;
+    state.models.selectedModelId = '';
+    state.models.detail = null;
+    state.models.detailError = '';
+    state.models.detailRequestId += 1;
+    renderModelDetail();
+}
+
+function populateModelFilterTypes() {
+    const select = $('model-filter-type');
+    const modelTypes = [...new Set(state.models.catalog.map(model => model.pipeline_tag || 'unknown'))]
+        .sort((a, b) => a.localeCompare(b));
+    if (state.models.filters.type && !modelTypes.includes(state.models.filters.type)) {
+        modelTypes.push(state.models.filters.type);
+    }
+    const currentTypes = Array.from(select.options).slice(1).map(option => option.value);
+    if (modelTypes.length !== currentTypes.length || modelTypes.some((type, index) => type !== currentTypes[index])) {
+        const restoreFocus = document.activeElement === select;
+        select.replaceChildren(
+            h('option', { value: '', text: 'All types' }),
+            ...modelTypes.map(type => h('option', {
+                value: type,
+                text: type === 'unknown' ? 'Unspecified' : type.replace(/[-_]/g, ' ').replace(/(^|\s)\S/g, label => label.toUpperCase()),
+            })),
+        );
+        if (restoreFocus) select.focus();
+    }
+    if (select.value !== state.models.filters.type) select.value = state.models.filters.type;
+    ['vision', 'tools', 'reasoning'].forEach(capability => {
+        $(`model-filter-capability-${capability}`).checked = state.models.filters.capabilities.includes(capability);
+    });
+    [
+        ['model-filter-min-parameters', state.models.filters.minParameters],
+        ['model-filter-max-parameters', state.models.filters.maxParameters],
+        ['model-filter-min-context', state.models.filters.minContext],
+        ['model-filter-max-context', state.models.filters.maxContext],
+    ].forEach(([id, value]) => {
+        if ($(id).value !== value) $(id).value = value;
+    });
+}
+
+function setModelFilterPanelOpen(open, returnFocus = false) {
+    const panel = $('model-filter-panel');
+    const button = $('model-filter-open');
+    panel.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) $('model-filter-type').focus();
+    else if (returnFocus) button.focus();
+}
+
+function updateModelCatalogFilters() {
+    const rangeInputs = [
+        ['model-filter-min-parameters', 'model-filter-max-parameters', 'Parameter count'],
+        ['model-filter-min-context', 'model-filter-max-context', 'Context window'],
+    ];
+    const invalidInputs = new Set();
+    let validationMessage = '';
+    const ranges = rangeInputs.map(([minId, maxId, label]) => {
+        const minInput = $(minId);
+        const maxInput = $(maxId);
+        const minValue = minInput.value.trim() === '' ? null : Number(minInput.value);
+        const maxValue = maxInput.value.trim() === '' ? null : Number(maxInput.value);
+        const minInvalid = minInput.validity.badInput || (minValue !== null && (!Number.isFinite(minValue) || minValue < 0));
+        const maxInvalid = maxInput.validity.badInput || (maxValue !== null && (!Number.isFinite(maxValue) || maxValue < 0));
+        if (minInvalid) invalidInputs.add(minId);
+        if (maxInvalid) invalidInputs.add(maxId);
+        if (!validationMessage && (minInvalid || maxInvalid)) {
+            validationMessage = `${label} bounds must be non-negative numbers.`;
+        } else if (!validationMessage && minValue !== null && maxValue !== null && minValue > maxValue) {
+            invalidInputs.add(minId);
+            invalidInputs.add(maxId);
+            validationMessage = `${label} minimum cannot exceed its maximum.`;
+        }
+        return { minValue, maxValue };
+    });
+    rangeInputs.forEach(([minId, maxId]) => {
+        [minId, maxId].forEach(id => {
+            const input = $(id);
+            if (invalidInputs.has(id)) input.setAttribute('aria-invalid', 'true');
+            else input.removeAttribute('aria-invalid');
+        });
+    });
+    const error = $('model-filter-error');
+    error.textContent = validationMessage;
+    error.hidden = !validationMessage;
+    if (validationMessage) return;
+
+    state.models.filters = {
+        type: $('model-filter-type').value,
+        capabilities: ['vision', 'tools', 'reasoning'].filter(capability => $(`model-filter-capability-${capability}`).checked),
+        minParameters: $('model-filter-min-parameters').value.trim(),
+        maxParameters: $('model-filter-max-parameters').value.trim(),
+        minContext: $('model-filter-min-context').value.trim(),
+        maxContext: $('model-filter-max-context').value.trim(),
+    };
+    if (state.models.filterSearchActive) {
+        state.models.filterSearchId += 1;
+        state.models.catalogRequestId += 1;
+        state.models.catalogLoading = false;
+        state.models.filterSearchActive = false;
+    }
+    renderModelFilterButton();
+
+    renderModelCatalog();
+}
+
+function renderModelCatalog() {
+    const container = $('model-catalog');
+    state.models.contextObserver?.disconnect();
+    state.models.contextObserver = null;
+    const models = state.models.catalog;
+    populateModelFilterTypes();
+    renderModelFilterButton();
+    const filteredModels = filterModelCatalog(models, state.models.filters);
+    clearFilteredSelectedModel(filteredModels);
+    $('model-more-wrap').hidden = !state.models.hasMore
+        || state.models.catalogLoading
+        || state.models.filterSearchActive
+        || Boolean(state.models.catalogError);
+    $('model-more-btn').disabled = state.models.catalogLoading || state.models.filterSearchActive;
+
+    if (state.models.catalogLoading && !models.length) {
+        const message = state.models.filterSearchActive
+            ? 'Searching Hugging Face for models matching these filters…'
+            : 'Searching public Hugging Face GGUF models…';
+        container.replaceChildren(h('div', { class: 'model-inline-status', role: 'status', text: message }));
+        return;
+    }
+    if (state.models.catalogError && !models.length) {
+        const status = h('div', { class: 'model-inline-status error', role: 'status' });
+        status.append(
+            document.createTextNode(state.models.catalogError),
+            h('button', { class: 'btn', type: 'button', 'data-model-catalog-retry': '', text: 'Retry' }),
+        );
+        container.replaceChildren(status);
+        return;
+    }
+    if (state.models.filterSearchActive && !filteredModels.length) {
+        container.replaceChildren(h('div', {
+            class: 'model-inline-status',
+            role: 'status',
+            text: 'Searching additional Hugging Face results for models matching these filters…',
+        }));
+        return;
+    }
+    if (!models.length) {
+        const message = state.models.catalogLimitReached
+            ? 'No matches were found in the first 100 catalog results. Refine the search to check other model names.'
+            : 'No public GGUF models matched this search. Try another name.';
+        container.replaceChildren(h('div', { class: 'model-inline-status', role: 'status', text: message }));
+        return;
+    }
+    if (!filteredModels.length) {
+        if (state.models.catalogError) {
+            const status = h('div', { class: 'model-inline-status error', role: 'status' });
+            status.append(
+                document.createTextNode(state.models.catalogError),
+                h('button', { class: 'btn', type: 'button', 'data-model-catalog-retry': '', text: 'Retry' }),
+            );
+            container.replaceChildren(status);
+            return;
+        }
+        const message = state.models.catalogLimitReached
+            ? 'No matches were found in the first 100 catalog results. Refine the search to check other model names.'
+            : state.models.hasMore
+            ? 'No loaded models match these filters. Load more results to search additional catalog pages.'
+            : 'No models in this catalog match the selected filters.';
+        container.replaceChildren(h('div', { class: 'model-inline-status', role: 'status', text: message }));
+        return;
+    }
+
+    const rows = filteredModels.map(model => {
+        const capabilities = model.capabilities && typeof model.capabilities === 'object' && !Array.isArray(model.capabilities)
+            ? model.capabilities
+            : {};
+        const contextLength = model.context_length;
+        const contextText = Number.isSafeInteger(contextLength) && contextLength > 0
+            ? `Context ${formatModelCount(contextLength)} tokens`
+            : model.context_status === 'loading' ? 'Context loading…'
+                : model.context_status === 'error' ? 'Context unavailable'
+                    : model.context_status === 'loaded' ? 'Context not reported'
+                        : 'Context loading…';
+        const item = h('button', {
+            class: 'model-catalog-item',
+            type: 'button',
+            'aria-pressed': String(model.id === state.models.selectedModelId),
+            'data-model-id': model.id,
+        });
+        const copy = h('span', { class: 'model-catalog-copy' });
+        const modelMeta = [
+            h('span', { text: model.parameter_count ? `${model.parameter_count} parameters` : 'Parameters not reported' }),
+            h('span', { text: model.pipeline_tag || 'GGUF' }),
+        ];
+        if (model.catalog_source === 'curated') {
+            modelMeta.push(h('span', { text: 'Curated metadata' }));
+        }
+        copy.append(
+            h('span', { class: 'model-catalog-name', text: displayCatalogModelName(model.id) }),
+            h('span', { class: 'model-catalog-meta' }, ...modelMeta),
+        );
+        const logo = h('span', {
+            class: `model-catalog-icon${model.logo_url ? '' : ' is-unavailable'}`,
+            'aria-hidden': 'true',
+        });
+        if (model.logo_url) {
+            logo.append(h('img', {
+                class: 'model-catalog-logo',
+                src: model.logo_url,
+                alt: '',
+                loading: 'lazy',
+                decoding: 'async',
+                referrerpolicy: 'no-referrer',
+                onerror: () => logo.classList.add('is-unavailable'),
+            }));
+        }
+        logo.append(h('span', {
+            class: 'model-catalog-logo-fallback',
+            text: displayCatalogModelName(model.id).slice(0, 1).toUpperCase(),
+        }));
+        item.append(
+            logo,
+            copy,
+            h('span', { class: 'model-catalog-stat' },
+                h('span', { class: 'model-capabilities', role: 'group', 'aria-label': 'Model capabilities' },
+                    modelCapabilityBadge('eye', 'Vision input', capabilities.vision, 'vision'),
+                    modelCapabilityBadge('wrench', 'Tool calling', capabilities.tools, 'tools'),
+                    modelCapabilityBadge('brain', 'Reasoning', capabilities.reasoning, 'reasoning')),
+                h('span', {
+                    class: 'model-catalog-context',
+                    text: contextText,
+                    title: model.context_error || '',
+                })),
+        );
+        return h('div', { role: 'listitem' }, item);
+    });
+    if (state.models.catalogError) {
+        rows.unshift(h('div', { class: 'model-inline-status error', role: 'status', text: state.models.catalogError }));
+    } else if (state.models.catalogLoading) {
+        const message = state.models.filterSearchActive
+            ? 'Searching for more models matching these filters…'
+            : 'Loading more models…';
+        rows.unshift(h('div', { class: 'model-inline-status', role: 'status', text: message }));
+    }
+    if (state.models.catalogLimitReached) {
+        rows.push(h('div', {
+            class: 'model-inline-status',
+            role: 'status',
+            text: 'Showing results from the first 100 catalog entries. Refine your search to check beyond this limit.',
+        }));
+    }
+    container.replaceChildren(...rows);
+    observeCatalogContexts();
+}
+
+function observeCatalogContexts() {
+    const container = $('model-catalog');
+    const modelsNeedingContext = state.models.catalog.filter(model =>
+        !model.context_status && !(Number.isSafeInteger(model.context_length) && model.context_length > 0));
+    if (!modelsNeedingContext.length) return;
+    if (typeof IntersectionObserver !== 'function') {
+        modelsNeedingContext.slice(0, 5).forEach(model => void loadCatalogModelContext(model.id));
+        return;
+    }
+
+    const observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            observer.unobserve(entry.target);
+            void loadCatalogModelContext(entry.target.dataset.modelId);
+        }
+    }, { root: container, rootMargin: '100px 0px' });
+    state.models.contextObserver = observer;
+    container.querySelectorAll('.model-catalog-item').forEach(item => {
+        const model = state.models.catalog.find(candidate => candidate.id === item.dataset.modelId);
+        if (model && !model.context_status && !(Number.isSafeInteger(model.context_length) && model.context_length > 0)) {
+            observer.observe(item);
+        }
+    });
+}
+
+async function loadCatalogModelContext(repoId) {
+    const model = state.models.catalog.find(candidate => candidate.id === repoId);
+    if (!model || model.context_status || (Number.isSafeInteger(model.context_length) && model.context_length > 0)) return;
+    model.context_status = 'loading';
+    renderModelCatalog();
+    const encodedRepo = repoId.split('/').map(encodeURIComponent).join('/');
+    try {
+        const data = await apiJson(`/api/models/catalog-context/${encodedRepo}`, {}, 'Could not load model context capacity');
+        const contextLength = data.model?.context_length;
+        if (
+            !data.model
+            || data.model.id !== repoId
+            || !(contextLength === null || (Number.isSafeInteger(contextLength) && contextLength > 0))
+        ) {
+            throw new Error('The model context response is invalid.');
+        }
+        if (!state.models.catalog.includes(model) || model.context_status !== 'loading') return;
+        model.context_length = contextLength;
+        model.context_status = 'loaded';
+        model.context_error = '';
+    } catch (error) {
+        if (state.models.catalog.includes(model) && model.context_status === 'loading') {
+            model.context_status = 'error';
+            model.context_error = error.message;
+        }
+    }
+    if (state.models.catalog.includes(model)) renderModelCatalog();
+}
+
+function renderModelDetail() {
+    const container = $('model-detail');
+    const model = state.models.detail;
+    $('model-detail-count').textContent = model ? `${model.files.length} GGUF files` : 'Choose a model';
+    if (state.models.detailError) {
+        const status = h('div', { class: 'model-inline-status error', role: 'status' });
+        status.append(
+            document.createTextNode(state.models.detailError),
+            h('button', { class: 'btn', type: 'button', 'data-model-detail-retry': '', text: 'Retry' }),
+        );
+        container.replaceChildren(status);
+        return;
+    }
+    if (!model) {
+        const message = state.models.selectedModelId
+            ? 'Loading model metadata and compatibility…'
+            : 'Select a catalog entry to inspect files, quantization, and server-fit estimates.';
+        container.replaceChildren(h('div', { class: 'model-inline-status', role: 'status', text: message }));
+        return;
+    }
+
+    const stats = [
+        ['Downloads', formatModelCount(model.downloads)],
+        ['Likes', formatModelCount(model.likes)],
+        ['License', model.license || 'Not specified'],
+        ['Architecture', model.architecture || 'Not reported'],
+        ['Context length', model.context_length ? `${formatModelCount(model.context_length)} tokens` : 'Not reported'],
+        ['Base model', model.base_model || 'Not specified'],
+    ];
+    const detail = h('div');
+    detail.append(
+        h('h2', { class: 'model-detail-title', text: displayCatalogModelName(model.id) }),
+        h('p', { class: 'model-detail-description', text: 'Choose a GGUF file below. Download is enabled only when the server has enough reported RAM and free model-storage space, and the file is supported by this importer.' }),
+    );
+    const statGrid = h('div', { class: 'model-detail-stats' });
+    stats.forEach(([label, value]) => {
+        const stat = h('div', { class: 'model-detail-stat' });
+        stat.append(h('span', { text: label }), h('strong', { text: value }));
+        statGrid.append(stat);
+    });
+    detail.append(statGrid, h('div', { class: 'model-files-title', text: `GGUF files (${model.files.length})` }));
+
+    const fileList = h('div', { class: 'model-file-list' });
+    model.files.forEach(file => {
+        const fitAllowed = file.import_supported && file.fit?.can_download === true;
+        const missingToken = !state.models.csrfToken;
+        const reason = file.import_reason || file.fit?.reason || (
+            !file.fit ? 'Server compatibility information is unavailable.' :
+                !fitAllowed ? 'This file is not eligible based on the available server-fit checks.' : ''
+        );
+        const actionReason = reason || (missingToken ? 'Refresh this page to initialize secure model operations.' : '');
+        const option = h('div', { class: 'model-file-option' });
+        const top = h('div', { class: 'model-file-top' });
+        top.append(
+            h('span', { class: 'model-file-name', text: file.filename }),
+            h('span', { class: 'model-file-size', text: formatModelBytes(file.size_bytes) }),
+        );
+        const fitMessage = actionReason || `Estimated RAM ${formatModelBytes(file.fit?.estimated_ram_bytes)}; RAM and storage checks passed.`;
+        const status = h('div', {
+            class: 'model-fit-status',
+            'data-fit': fitAllowed && !missingToken ? 'allowed' : 'blocked',
+            text: fitMessage,
+        });
+        const actions = h('div', { class: 'model-file-actions' });
+        const download = h('button', {
+            class: 'btn btn-primary',
+            type: 'button',
+            disabled: !fitAllowed || missingToken,
+            title: actionReason || 'Download and import this model into Ollama',
+            'aria-label': fitAllowed && !missingToken ? `Download ${file.filename}` : `Unavailable: ${actionReason || 'Secure operations token is missing'}`,
+            'data-model-download': '',
+            'data-repo-id': model.id,
+            'data-filename': file.filename,
+        });
+        download.append(h('span', { html: ICONS.download }), h('span', { text: 'Download and import' }));
+        actions.append(download);
+        option.append(top, status, actions);
+        fileList.append(option);
+    });
+    if (!model.files.length) {
+        fileList.append(h('div', { class: 'model-inline-status', role: 'status', text: 'No sized GGUF files were reported for this repository.' }));
+    }
+    detail.append(fileList);
+    container.replaceChildren(detail);
+}
+
+function renderInstalledModels() {
+    const container = $('model-installed');
+    const models = state.models.installed;
+    if (state.models.installedError) {
+        const status = h('div', { class: 'model-inline-status error', role: 'status' });
+        status.append(
+            document.createTextNode(state.models.installedError),
+            h('button', { class: 'btn', type: 'button', 'data-installed-retry': '', text: 'Retry' }),
+        );
+        container.replaceChildren(status);
+        return;
+    }
+    if (!models.length) {
+        container.replaceChildren(h('div', { class: 'model-inline-status', role: 'status', text: 'No models are currently installed in Ollama.' }));
+        return;
+    }
+    container.replaceChildren(...models.map(model => {
+        const row = h('div', { class: 'model-installed-item', role: 'listitem' });
+        const copy = h('div', { class: 'model-installed-copy' });
+        const metadata = [
+            model.parameter_size,
+            model.quantization,
+            formatModelBytes(model.size_bytes),
+            model.family,
+        ].filter(Boolean).join(' · ');
+        copy.append(
+            h('span', { class: 'model-installed-name', text: model.name }),
+            h('span', { class: 'model-installed-meta', text: metadata || 'Model metadata unavailable' }),
+        );
+        const actions = h('div', { class: 'model-installed-actions' });
+        const remove = h('button', {
+            class: 'btn btn-delete',
+            type: 'button',
+            disabled: !state.models.csrfToken,
+            'aria-label': `Delete installed model ${model.name}`,
+            'data-model-delete': model.name,
+        });
+        remove.append(h('span', { html: ICONS.trash }), h('span', { text: 'Delete' }));
+        actions.append(remove);
+        row.append(copy, actions);
+        return row;
+    }));
+}
+
+function renderModelJobs() {
+    const container = $('model-jobs');
+    const jobs = [...state.models.jobs].reverse().slice(0, 6);
+    if (state.models.jobsError) {
+        const status = h('div', { class: 'model-inline-status error', role: 'status' });
+        status.append(
+            document.createTextNode(state.models.jobsError),
+            h('button', { class: 'btn', type: 'button', 'data-jobs-retry': '', text: 'Retry' }),
+        );
+        container.replaceChildren(status);
+        return;
+    }
+    if (!jobs.length) {
+        container.replaceChildren(h('div', { class: 'model-inline-status', role: 'status', text: 'No model jobs yet.' }));
+        return;
+    }
+    container.replaceChildren(...jobs.map(job => {
+        const row = h('div', { class: 'model-job-item', role: 'listitem', 'data-status': job.status });
+        const copy = h('div', { class: 'model-job-copy' });
+        const progressValue = Math.max(0, Math.min(100, Number(job.progress_percent) || 0));
+        const detail = job.error
+            ? job.error
+            : `${job.status[0].toUpperCase()}${job.status.slice(1)} · ${progressValue}% · ${formatModelBytes(job.bytes_downloaded)} of ${formatModelBytes(job.total_bytes)}`;
+        copy.append(
+            h('span', { class: 'model-job-name', text: `${displayCatalogModelName(job.repo_id)} · ${job.filename}` }),
+            h('span', { class: 'model-job-meta', text: detail }),
+        );
+        if (modelJobIsActive(job)) {
+            copy.append(h('progress', {
+                class: 'model-job-progress',
+                max: '100',
+                value: String(progressValue),
+                'aria-label': `${job.status} progress for ${job.filename}`,
+            }));
+        }
+        row.append(copy);
+        if (modelJobIsActive(job)) {
+            row.append(h('button', {
+                class: 'btn',
+                type: 'button',
+                'data-model-cancel': job.id,
+                text: 'Cancel',
+            }));
+        }
+        return row;
+    }));
+}
+
+async function loadModelResources() {
+    try {
+        const data = await apiJson('/api/models/resources', {}, 'Could not load server model resources');
+        if (typeof data.csrf_token !== 'string' || !data.resources || typeof data.resources !== 'object') {
+            throw new Error('The server model resource response is invalid.');
+        }
+        state.models.csrfToken = data.csrf_token;
+        state.models.resources = data.resources;
+        state.models.resourcesError = '';
+    } catch (error) {
+        state.models.resourcesError = error.message;
+    }
+    renderModelResources();
+    renderModelDetail();
+    renderInstalledModels();
+}
+
+async function loadModelCatalog(search = state.models.query, page = 1, append = false) {
+    const requestId = ++state.models.catalogRequestId;
+    state.models.query = search;
+    state.models.catalogLoading = true;
+    state.models.catalogError = '';
+    if (!append) {
+        state.models.selectedModelId = '';
+        state.models.detail = null;
+        state.models.detailError = '';
+        state.models.page = 1;
+        state.models.hasMore = false;
+        state.models.catalogLimitReached = false;
+        state.models.catalog = [];
+        renderModelDetail();
+    }
+    renderModelCatalog();
+    const params = new URLSearchParams({ search, page: String(page) });
+    try {
+        const data = await apiJson(`/api/models/catalog?${params}`, {}, 'Could not load the Hugging Face catalog');
+        if (requestId !== state.models.catalogRequestId) return;
+        if (!Array.isArray(data.models)) throw new Error('The Hugging Face catalog response is invalid.');
+        const fetched = data.models;
+        state.models.catalog = append
+            ? [...state.models.catalog, ...fetched.filter(model => !state.models.catalog.some(existing => existing.id === model.id))]
+            : fetched;
+        state.models.page = data.page || page;
+        state.models.hasMore = data.has_more === true;
+        state.models.catalogLimitReached = data.limit_reached === true;
+    } catch (error) {
+        if (requestId !== state.models.catalogRequestId) return;
+        state.models.catalogError = error.message;
+    } finally {
+        if (requestId === state.models.catalogRequestId) {
+            state.models.catalogLoading = false;
+            renderModelCatalog();
+        }
+    }
+}
+
+async function fetchModelCatalogMatches(restart = false) {
+    if (state.models.filterSearchActive || !hasActiveModelFilters()) return;
+
+    const searchId = ++state.models.filterSearchId;
+    const search = state.models.query;
+    const filters = {
+        ...state.models.filters,
+        capabilities: [...state.models.filters.capabilities],
+    };
+    const targetCount = (restart ? 0 : filterModelCatalog(state.models.catalog, filters).length) + 20;
+    window.clearTimeout(state.models.searchTimer);
+    state.models.filterSearchActive = true;
+    state.models.catalogError = '';
+    renderModelCatalog();
+
+    if (restart) {
+        await loadModelCatalog(search, 1, false);
+    } else if (state.models.hasMore) {
+        await loadModelCatalog(search, state.models.page + 1, true);
+    }
+
+    while (
+        searchId === state.models.filterSearchId
+        && !state.models.catalogError
+        && state.models.hasMore
+        && filterModelCatalog(state.models.catalog, filters).length < targetCount
+    ) {
+        await loadModelCatalog(search, state.models.page + 1, true);
+    }
+
+    if (searchId === state.models.filterSearchId) {
+        state.models.filterSearchActive = false;
+        renderModelCatalog();
+    }
+}
+
+async function selectModel(repoId) {
+    const requestId = ++state.models.detailRequestId;
+    state.models.selectedModelId = repoId;
+    state.models.detail = null;
+    state.models.detailError = '';
+    renderModelCatalog();
+    renderModelDetail();
+    const encodedRepo = repoId.split('/').map(encodeURIComponent).join('/');
+    try {
+        const data = await apiJson(`/api/models/catalog/${encodedRepo}`, {}, 'Could not load model details');
+        if (requestId !== state.models.detailRequestId) return;
+        if (!data.model || !Array.isArray(data.model.files)) {
+            throw new Error('The model metadata response is invalid.');
+        }
+        state.models.detail = data.model;
+        const catalogModel = state.models.catalog.find(model => model.id === repoId);
+        if (catalogModel) {
+            catalogModel.context_length = data.model.context_length;
+            catalogModel.context_status = 'loaded';
+            catalogModel.context_error = '';
+        }
+    } catch (error) {
+        if (requestId === state.models.detailRequestId) state.models.detailError = error.message;
+    }
+    if (requestId === state.models.detailRequestId) {
+        renderModelCatalog();
+        renderModelDetail();
+    }
+}
+
+async function loadInstalledModels() {
+    try {
+        const data = await apiJson('/api/models/installed', {}, 'Could not load installed Ollama models');
+        if (!Array.isArray(data.models)) throw new Error('The installed model list is invalid.');
+        state.models.installed = data.models;
+        state.models.installedError = '';
+    } catch (error) {
+        state.models.installedError = error.message;
+    }
+    renderInstalledModels();
+}
+
+function syncModelJobPolling() {
+    const shouldPoll = state.tab === 'models' && state.models.jobs.some(modelJobIsActive);
+    if (shouldPoll && state.models.pollTimer === null) {
+        state.models.pollTimer = window.setInterval(() => {
+            if (!document.hidden && state.tab === 'models') void refreshModelJobs();
+        }, 2000);
+    } else if (!shouldPoll && state.models.pollTimer !== null) {
+        window.clearInterval(state.models.pollTimer);
+        state.models.pollTimer = null;
+    }
+}
+
+async function loadModelJobs() {
+    try {
+        const data = await apiJson('/api/models/downloads', {}, 'Could not load model jobs');
+        if (!Array.isArray(data.jobs)) throw new Error('The model job list is invalid.');
+        state.models.jobs = data.jobs;
+        state.models.jobsError = '';
+    } catch (error) {
+        state.models.jobsError = error.message;
+    }
+    renderModelJobs();
+    syncModelJobPolling();
+}
+
+async function refreshModelJobs() {
+    const hadActiveJob = state.models.jobs.some(modelJobIsActive);
+    await loadModelJobs();
+    if (hadActiveJob && state.models.jobs.some(job => job.status === 'completed')) {
+        await loadInstalledModels();
+    }
+}
+
+async function openModelsTab() {
+    state.models.filterSearchId += 1;
+    state.models.filterSearchActive = false;
+    await Promise.all([
+        loadModelResources(),
+        loadModelCatalog(state.models.query, 1),
+        loadInstalledModels(),
+        loadModelJobs(),
+    ]);
+}
+
+async function startModelDownload(repoId, filename, button) {
+    if (!state.models.csrfToken) {
+        setModelManagerError('Secure model operations are unavailable. Refresh the page and try again.');
+        return;
+    }
+    button.disabled = true;
+    setModelManagerError();
+    try {
+        await apiJson('/api/models/downloads', jsonOptions('POST', { repo_id: repoId, filename }, {
+            'X-CSRF-Token': state.models.csrfToken,
+        }), 'Could not start model download');
+        showToast(`Download queued: ${filename}`);
+        await loadModelJobs();
+    } catch (error) {
+        setModelManagerError(error.message);
+        showToast(error.message, 'error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function cancelModelJob(jobId) {
+    try {
+        await apiJson(`/api/models/downloads/${encodeURIComponent(jobId)}/cancel`, jsonOptions('POST', {}, {
+            'X-CSRF-Token': state.models.csrfToken,
+        }), 'Could not cancel model job');
+        await loadModelJobs();
+    } catch (error) {
+        setModelManagerError(error.message);
+        showToast(error.message, 'error');
+    }
+}
+
+async function deleteInstalledModel(modelName, button) {
+    if (!confirm(`Delete ${modelName} from Ollama?\n\nThis permanently removes the model from the configured model storage.`)) return;
+    if (!state.models.csrfToken) {
+        setModelManagerError('Secure model operations are unavailable. Refresh the page and try again.');
+        return;
+    }
+    button.disabled = true;
+    setModelManagerError();
+    try {
+        await apiJson('/api/models/installed', jsonOptions('DELETE', { name: modelName, confirm: true }, {
+            'X-CSRF-Token': state.models.csrfToken,
+        }), 'Could not delete installed model');
+        showToast(`Deleted ${modelName}`);
+        await loadInstalledModels();
+    } catch (error) {
+        setModelManagerError(error.message);
+        showToast(error.message, 'error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
 /* 8. Init ------------------------------------------------------------------- */
 async function addBot(event) {
     event.preventDefault();
@@ -6729,6 +7850,130 @@ function bindEvents() {
     $('metrics-nav-btn').addEventListener('click', navigateRailToMetrics);
     $('bot-fleet-nav-btn').addEventListener('click', navigateRailToBotFleet);
     $('bot-select').addEventListener('change', reloadActiveTab);
+    $('model-search').addEventListener('input', event => {
+        const search = event.currentTarget.value.trim();
+        state.models.query = search;
+        state.models.filterSearchId += 1;
+        state.models.filterSearchActive = false;
+        state.models.catalogRequestId += 1;
+        state.models.catalogLoading = false;
+        state.models.catalogError = '';
+        state.models.catalog = [];
+        state.models.hasMore = false;
+        state.models.catalogLimitReached = false;
+        state.models.selectedModelId = '';
+        state.models.detail = null;
+        state.models.detailError = '';
+        state.models.detailRequestId += 1;
+        renderModelCatalog();
+        renderModelDetail();
+        window.clearTimeout(state.models.searchTimer);
+        state.models.searchTimer = window.setTimeout(() => {
+            void loadModelCatalog(search, 1);
+        }, 300);
+    });
+    $('model-catalog').addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        const retry = event.target.closest('[data-model-catalog-retry]');
+        if (retry) {
+            if (hasActiveModelFilters()) void fetchModelCatalogMatches(true);
+            else void loadModelCatalog(state.models.query, 1);
+            return;
+        }
+        const model = event.target.closest('[data-model-id]');
+        if (model) void selectModel(model.dataset.modelId);
+    });
+    $('model-more-btn').addEventListener('click', () => {
+        if (hasActiveModelFilters()) void fetchModelCatalogMatches(false);
+        else void loadModelCatalog(state.models.query, state.models.page + 1, true);
+    });
+    $('model-filter-open').addEventListener('click', () => {
+        const opening = $('model-filter-panel').hidden;
+        setModelFilterPanelOpen(opening, !opening);
+    });
+    $('model-filter-close').addEventListener('click', () => setModelFilterPanelOpen(false, true));
+    $('model-filter-done').addEventListener('click', () => {
+        if (!$('model-filter-error').hidden) return;
+        setModelFilterPanelOpen(false, true);
+        if (hasActiveModelFilters()) void fetchModelCatalogMatches(true);
+    });
+    $('model-filter-panel').addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            setModelFilterPanelOpen(false, true);
+        }
+    });
+    document.addEventListener('click', event => {
+        if (
+            $('model-filter-panel').hidden
+            || !(event.target instanceof Node)
+            || $('model-filter-panel').contains(event.target)
+            || $('model-filter-open').contains(event.target)
+        ) return;
+        setModelFilterPanelOpen(false);
+    });
+    $('model-filter-reset').addEventListener('click', () => {
+        $('model-filter-type').value = '';
+        ['vision', 'tools', 'reasoning'].forEach(capability => {
+            $(`model-filter-capability-${capability}`).checked = false;
+        });
+        [
+            'model-filter-min-parameters',
+            'model-filter-max-parameters',
+            'model-filter-min-context',
+            'model-filter-max-context',
+        ].forEach(id => {
+            $(id).value = '';
+            $(id).removeAttribute('aria-invalid');
+        });
+        $('model-filter-error').hidden = true;
+        $('model-filter-error').textContent = '';
+        updateModelCatalogFilters();
+    });
+    $('model-filter-type').addEventListener('change', updateModelCatalogFilters);
+    ['vision', 'tools', 'reasoning'].forEach(capability => {
+        $(`model-filter-capability-${capability}`).addEventListener('change', updateModelCatalogFilters);
+    });
+    [
+        'model-filter-min-parameters',
+        'model-filter-max-parameters',
+        'model-filter-min-context',
+        'model-filter-max-context',
+    ].forEach(id => {
+        $(id).addEventListener('input', updateModelCatalogFilters);
+    });
+    $('model-detail').addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        const retry = event.target.closest('[data-model-detail-retry]');
+        if (retry && state.models.selectedModelId) {
+            void selectModel(state.models.selectedModelId);
+            return;
+        }
+        const download = event.target.closest('[data-model-download]');
+        if (download) void startModelDownload(download.dataset.repoId, download.dataset.filename, download);
+    });
+    $('model-installed').addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        const retry = event.target.closest('[data-installed-retry]');
+        if (retry) {
+            void loadInstalledModels();
+            return;
+        }
+        const remove = event.target.closest('[data-model-delete]');
+        if (remove) void deleteInstalledModel(remove.dataset.modelDelete, remove);
+    });
+    $('model-jobs').addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        const retry = event.target.closest('[data-jobs-retry]');
+        if (retry) {
+            void loadModelJobs();
+            return;
+        }
+        const cancel = event.target.closest('[data-model-cancel]');
+        if (cancel) void cancelModelJob(cancel.dataset.modelCancel);
+    });
+    $('model-jobs-refresh').addEventListener('click', () => void refreshModelJobs());
+    $('model-installed-refresh').addEventListener('click', () => void loadInstalledModels());
     $('log-search').addEventListener('input', () => renderLogs());
     $('pause-logs').addEventListener('click', togglePauseLogs);
     $('copy-logs').addEventListener('click', () => copyText($('logs-content').textContent, 'Visible logs copied to clipboard!'));

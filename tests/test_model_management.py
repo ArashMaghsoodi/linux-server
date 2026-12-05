@@ -12,10 +12,11 @@ import app as panel_app
 
 
 class FakeResponse:
-    def __init__(self, payload, status_code=200):
+    def __init__(self, payload, status_code=200, headers=None):
         self.payload = payload
         self.status_code = status_code
-        self.ok = 200 <= status_code < 300
+        self.headers = headers or {}
+        self.ok = status_code < 400
 
     def json(self):
         return self.payload
@@ -97,14 +98,62 @@ class HuggingFaceCatalogTests(unittest.TestCase):
                 model_management.validate_hf_gguf_path(invalid)
 
     @patch("model_management.requests.get")
+    def test_metadata_lookup_follows_only_same_host_hugging_face_redirects(self, get):
+        get.side_effect = [
+            FakeResponse(None, status_code=307, headers={
+                "Location": "/api/models/lmstudio-community/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-GGUF",
+            }),
+            FakeResponse({"id": "lmstudio-community/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-GGUF"}),
+        ]
+
+        payload = model_management.HuggingFaceCatalog()._get_json(
+            "https://huggingface.co/api/models/lmstudio-community/nemotron-3-nano-omni-30b-a3b-reasoning-gguf",
+            params={"blobs": "true"},
+        )
+
+        self.assertEqual(payload["id"], "lmstudio-community/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-GGUF")
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(
+            get.call_args_list[1].args[0],
+            "https://huggingface.co/api/models/lmstudio-community/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-GGUF",
+        )
+        self.assertEqual(get.call_args_list[1].kwargs["params"], {"blobs": "true"})
+
+    @patch("model_management.requests.get")
+    def test_metadata_lookup_rejects_redirects_to_other_hosts(self, get):
+        get.return_value = FakeResponse(None, status_code=307, headers={
+            "Location": "https://example.com/collect",
+        })
+
+        with self.assertRaises(model_management.ModelManagementError):
+            model_management.HuggingFaceCatalog()._get_json(
+                "https://huggingface.co/api/models/owner/model"
+            )
+
+        get.assert_called_once()
+
+    @patch("model_management.requests.get")
     def test_search_returns_public_gguf_repositories_and_bounded_pages(self, get):
         get.return_value = FakeResponse([
             {
                 "id": "owner/model-a-GGUF",
                 "private": False,
-                "tags": ["gguf"],
+                "tags": [
+                    "gguf",
+                    "image-text-to-text",
+                    "tool_use",
+                    "reasoning",
+                    "base_model:Qwen/Qwen3.5-2B",
+                ],
                 "downloads": 120,
                 "likes": 6,
+                "pipeline_tag": "image-text-to-text",
+                "gguf": {"context_length": 32768},
+            },
+            {
+                "id": "owner/model-unknown-GGUF",
+                "private": False,
+                "tags": ["gguf"],
             },
             {
                 "id": "owner/private-model",
@@ -120,10 +169,137 @@ class HuggingFaceCatalogTests(unittest.TestCase):
 
         result = model_management.HuggingFaceCatalog().search_models("model", page=1)
 
-        self.assertEqual([model["id"] for model in result["models"]], ["owner/model-a-GGUF"])
+        self.assertEqual(
+            [model["id"] for model in result["models"]],
+            ["owner/model-a-GGUF", "owner/model-unknown-GGUF"],
+        )
         self.assertFalse(result["has_more"])
+        self.assertEqual(
+            result["models"][0]["capabilities"],
+            {"vision": True, "tools": True, "reasoning": True},
+        )
+        self.assertEqual(result["models"][0]["context_length"], 32768)
+        self.assertEqual(result["models"][0]["parameter_count"], "2B")
+        self.assertEqual(
+            result["models"][0]["logo_url"],
+            "https://huggingface.co/api/avatars/Qwen",
+        )
+        self.assertEqual(
+            result["models"][1]["capabilities"],
+            {"vision": None, "tools": None, "reasoning": None},
+        )
+        self.assertIsNone(result["models"][1]["context_length"])
+        self.assertIsNone(result["models"][1]["parameter_count"])
         self.assertEqual(get.call_args.kwargs["params"]["filter"], "gguf")
         self.assertLessEqual(get.call_args.kwargs["params"]["limit"], 101)
+
+    @patch("model_management.requests.get")
+    def test_search_does_not_use_lmstudio_avatar_without_base_model_metadata(self, get):
+        get.return_value = FakeResponse([{
+            "id": "lmstudio-community/other-model-GGUF",
+            "private": False,
+            "tags": ["gguf"],
+        }])
+
+        result = model_management.HuggingFaceCatalog().search_models("other-model")
+
+        self.assertEqual(len(result["models"]), 1)
+        self.assertIsNone(result["models"][0]["logo_url"])
+
+    def test_catalog_capabilities_recognize_reasoning_tags_not_code_tags(self):
+        reasoning = model_management._catalog_model_capabilities(["reasoning"], None)
+        code = model_management._catalog_model_capabilities(["code"], None)
+
+        self.assertIs(reasoning["reasoning"], True)
+        self.assertIsNone(code["reasoning"])
+
+    @patch.object(model_management.HuggingFaceCatalog, "_get_json", return_value=[])
+    def test_search_includes_curated_models_not_in_popularity_results(self, get_json):
+        result = model_management.HuggingFaceCatalog().search_models("Qwen3.8-27B")
+
+        model = next(
+            item for item in result["models"]
+            if item["id"] == "lmstudio-community/Qwen3.8-27B-GGUF"
+        )
+        self.assertEqual(
+            model["capabilities"],
+            {"vision": True, "tools": True, "reasoning": True},
+        )
+        self.assertEqual(model["parameter_count"], "27B")
+        self.assertEqual(model["context_length"], 262144)
+        self.assertEqual(model["catalog_source"], "curated")
+        self.assertEqual(
+            model["logo_url"],
+            "https://huggingface.co/api/avatars/qwen",
+        )
+        get_json.assert_called_once()
+
+    @patch.object(model_management.HuggingFaceCatalog, "_get_json")
+    def test_search_overlays_curated_capabilities_on_live_hub_metadata(self, get_json):
+        get_json.return_value = [{
+            "id": "lmstudio-community/Qwen3.8-27B-GGUF",
+            "tags": ["gguf"],
+            "downloads": 120,
+            "likes": 6,
+        }]
+
+        result = model_management.HuggingFaceCatalog().search_models("Qwen3.8-27B")
+
+        self.assertEqual(len(result["models"]), 1)
+        self.assertEqual(result["models"][0]["downloads"], 120)
+        self.assertEqual(
+            result["models"][0]["capabilities"],
+            {"vision": True, "tools": True, "reasoning": True},
+        )
+        self.assertEqual(result["models"][0]["catalog_source"], "curated")
+
+    @patch.object(model_management.HuggingFaceCatalog, "_get_json")
+    def test_search_deduplicates_live_results_with_canonical_repository_casing(self, get_json):
+        canonical_id = "lmstudio-community/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-GGUF"
+        get_json.return_value = [{
+            "id": canonical_id,
+            "tags": ["gguf"],
+            "downloads": 42,
+        }]
+
+        result = model_management.HuggingFaceCatalog().search_models("Nemotron")
+
+        matching = [item for item in result["models"] if item["id"].casefold() == canonical_id.casefold()]
+        self.assertEqual(len(matching), 1)
+        self.assertEqual(matching[0]["id"], canonical_id)
+        self.assertEqual(matching[0]["downloads"], 42)
+        self.assertEqual(matching[0]["catalog_source"], "curated")
+
+    def test_catalog_manifest_curates_three_capability_models_with_unique_sources(self):
+        curated_models = model_management.HuggingFaceCatalog().curated_models
+        repo_ids = [model["id"] for model in curated_models]
+
+        self.assertEqual(len(repo_ids), 29)
+        self.assertEqual(len(repo_ids), len(set(repo_ids)))
+        self.assertTrue(all(
+            model["capabilities"] == {"vision": True, "tools": True, "reasoning": True}
+            for model in curated_models
+        ))
+
+    @patch.object(model_management.HuggingFaceCatalog, "_get_json")
+    def test_search_reports_when_the_catalog_result_cap_is_reached(self, get_json):
+        get_json.return_value = [
+            {"id": f"owner/model-{index}", "tags": ["gguf"]}
+            for index in range(model_management.MAX_CATALOG_RESULTS + 1)
+        ]
+
+        result = model_management.HuggingFaceCatalog().search_models("ordinary", page=5)
+
+        self.assertTrue(result["limit_reached"])
+        self.assertEqual(len(result["models"]), model_management.CATALOG_PAGE_SIZE)
+
+    def test_catalog_capability_values_keep_false_mixed_and_unknown_distinct(self):
+        self.assertIs(model_management._catalog_capability_value(True), True)
+        self.assertIs(model_management._catalog_capability_value(False), False)
+        self.assertEqual(model_management._catalog_capability_value("mixed"), "mixed")
+        self.assertIsNone(model_management._catalog_capability_value(None))
+        with self.assertRaises(ValueError):
+            model_management._catalog_capability_value("unknown")
 
     @patch("model_management.requests.get")
     def test_search_caps_page_number(self, get):
@@ -135,12 +311,85 @@ class HuggingFaceCatalogTests(unittest.TestCase):
         get.assert_not_called()
 
     @patch("model_management.requests.get")
+    def test_context_lookup_returns_only_reported_gguf_context(self, get):
+        get.return_value = FakeResponse({
+            "id": "OWNER/MODEL",
+            "private": False,
+            "gated": False,
+            "disabled": False,
+            "gguf": {"context_length": 65536},
+        })
+
+        result = model_management.HuggingFaceCatalog().get_model_context("owner/model")
+
+        self.assertEqual(result, {"id": "owner/model", "context_length": 65536})
+        self.assertEqual(get.call_args.args[0], "https://huggingface.co/api/models/owner/model")
+
+    @patch("model_management.requests.get")
+    def test_context_lookup_accepts_canonical_repository_casing(self, get):
+        get.side_effect = [
+            FakeResponse(None, status_code=307, headers={
+                "Location": "/api/models/lmstudio-community/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-GGUF",
+            }),
+            FakeResponse({
+                "id": "lmstudio-community/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-GGUF",
+                "private": False,
+                "gated": False,
+                "disabled": False,
+                "gguf": {"context_length": 262144},
+            }),
+        ]
+
+        result = model_management.HuggingFaceCatalog().get_model_context(
+            "lmstudio-community/nemotron-3-nano-omni-30b-a3b-reasoning-gguf"
+        )
+
+        self.assertEqual(
+            result,
+            {
+                "id": "lmstudio-community/nemotron-3-nano-omni-30b-a3b-reasoning-gguf",
+                "context_length": 262144,
+            },
+        )
+
+    @patch("model_management.requests.get")
     def test_detail_rejects_private_or_gated_repositories(self, get):
         get.return_value = FakeResponse({
             "id": "owner/model",
             "private": False,
             "gated": "auto",
             "siblings": [],
+        })
+
+        with self.assertRaises(model_management.ModelManagementError):
+            model_management.HuggingFaceCatalog().get_model("owner/model")
+
+    @patch("model_management.requests.get")
+    def test_detail_rejects_repositories_without_gguf_metadata(self, get):
+        get.return_value = FakeResponse({
+            "id": "owner/model",
+            "private": False,
+            "gated": False,
+            "disabled": False,
+            "tags": ["text-generation"],
+            "siblings": [{"rfilename": "model.gguf", "size": 1234}],
+        })
+
+        with self.assertRaises(model_management.ModelManagementError):
+            model_management.HuggingFaceCatalog().get_model("owner/model")
+
+    @patch("model_management.requests.get")
+    def test_detail_rejects_repositories_without_supported_gguf_weights(self, get):
+        get.return_value = FakeResponse({
+            "id": "owner/model",
+            "private": False,
+            "gated": False,
+            "disabled": False,
+            "tags": ["gguf"],
+            "siblings": [
+                {"rfilename": "mmproj-model.gguf", "size": 1234},
+                {"rfilename": "model-00001-of-00002.gguf", "size": 1234},
+            ],
         })
 
         with self.assertRaises(model_management.ModelManagementError):
@@ -189,6 +438,72 @@ class ModelManagementApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
 
+    def test_models_tab_exposes_capabilities_type_filter_and_server_fit_controls(self):
+        response = self.client.get("/")
+        page = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('data-tab="models"', page)
+        self.assertIn('id="tab-models"', page)
+        self.assertIn('class="model-manager-copy"', page)
+        self.assertNotIn('id="model-catalog-count"', page)
+        self.assertIn('id="model-filter-open"', page)
+        self.assertIn('data-lucide="funnel"', page)
+        self.assertIn('id="model-filter-panel"', page)
+        self.assertIn('role="dialog"', page)
+        self.assertIn('id="model-filter-type"', page)
+        self.assertIn('id="model-filter-capability-vision"', page)
+        self.assertIn('id="model-filter-capability-tools"', page)
+        self.assertIn('id="model-filter-capability-reasoning"', page)
+        self.assertIn('id="model-filter-min-parameters"', page)
+        self.assertIn('id="model-filter-max-parameters"', page)
+        self.assertIn('id="model-filter-min-context"', page)
+        self.assertIn('id="model-filter-max-context"', page)
+        self.assertIn(
+            ".model-manager-layout > .model-panel > .model-panel-header { min-height:49px; }",
+            page,
+        )
+        self.assertIn("function filterModelCatalog", page)
+        self.assertIn("function parseModelParameterCount", page)
+        self.assertIn("function displayCatalogModelName(repoId)", page)
+        self.assertIn("displayCatalogModelName(model.id)", page)
+        self.assertIn("displayCatalogModelName(job.repo_id)", page)
+        self.assertIn("filterSearchActive: false", page)
+        self.assertIn("async function fetchModelCatalogMatches(restart = false)", page)
+        self.assertIn("fetchModelCatalogMatches(true)", page)
+        self.assertIn("fetchModelCatalogMatches(false)", page)
+        self.assertIn("Searching additional Hugging Face results for models matching these filters…", page)
+        self.assertIn("No matches were found in the first 100 catalog results", page)
+        self.assertIn("model.catalog_source === 'curated'", page)
+        self.assertIn("supported === 'mixed'", page)
+        self.assertIn("capabilities[capability] !== true", page)
+        self.assertIn("catalogLimitReached: false", page)
+        self.assertIn("if (!$('model-filter-error').hidden) return;", page)
+        self.assertIn("$('model-filter-open').addEventListener('click'", page)
+        self.assertIn(".model-filter-panel { left:0; right:auto; width:min(340px,calc(100vw - 48px)); }", page)
+        self.assertIn(".model-filter-note,.model-filter-range-unit { color:#8d9b9d; }", page)
+        self.assertIn(".model-filter-panel .field::placeholder { color:#8d9b9d; }", page)
+        self.assertIn(".model-manager-header { display:flex; align-items:stretch;", page)
+        self.assertIn(".model-resource-strip { flex:0 0 230px; display:flex; flex-direction:column;", page)
+        self.assertIn(".model-search-wrap { position:relative; display:flex; align-items:stretch;", page)
+        self.assertIn(".model-search-icon { position:absolute; top:50%; left:10px; display:flex; align-items:center; justify-content:center; width:14px; height:14px;", page)
+        self.assertIn("gap:8px; padding:7px 10px; background:#101619;", page)
+        self.assertIn("class: `model-catalog-icon", page)
+        self.assertIn("class: 'model-catalog-logo'", page)
+        self.assertIn("text: displayCatalogModelName(model.id).slice(0, 1).toUpperCase()", page)
+        self.assertIn("modelCapabilityBadge('brain', 'Reasoning'", page)
+        self.assertIn("M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294", page)
+        self.assertIn("class: 'model-catalog-context'", page)
+        self.assertIn("catalog-context/", page)
+        self.assertIn("new IntersectionObserver", page)
+        self.assertIn("model.logo_url", page)
+        self.assertIn("model.parameter_count", page)
+        self.assertIn("Parameters not reported", page)
+        self.assertNotIn("text: `${formatModelCount(model.downloads)} downloads`", page)
+        self.assertIn("pipeline_tag || 'unknown'", page)
+        self.assertIn("file.fit?.can_download === true", page)
+        self.assertIn("disabled: !fitAllowed || missingToken", page)
+
     def test_resources_endpoint_returns_model_storage_and_csrf_token(self):
         with tempfile.TemporaryDirectory() as model_dir, patch.dict(
             os.environ, {"OLLAMA_MODELS": model_dir, "OLLAMA_CONTEXT_LENGTH": "32768"}
@@ -220,6 +535,16 @@ class ModelManagementApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["models"][0]["id"], "owner/model")
         search_models.assert_called_once_with("model", page=1)
+
+    @patch.object(model_management.HuggingFaceCatalog, "get_model_context")
+    def test_catalog_context_route_returns_reported_length(self, get_context):
+        get_context.return_value = {"id": "owner/model", "context_length": 65536}
+
+        response = self.client.get("/api/models/catalog-context/owner/model")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json, {"model": get_context.return_value})
+        get_context.assert_called_once_with("owner/model")
 
     @patch.object(model_management.HuggingFaceCatalog, "get_model")
     @patch.object(model_management, "read_model_resources")
