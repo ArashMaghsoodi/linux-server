@@ -3,8 +3,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
+
+from scripts.configure_hermes_ollama import configure_hermes_ollama
 
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "configure_hermes_ollama.py"
@@ -71,6 +74,32 @@ providers:
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("config", result.stderr.lower())
             self.assertEqual(config_path.read_bytes(), original)
+
+    @patch(
+        "scripts.configure_hermes_ollama.get_ollama_context_length",
+        return_value=524288,
+    )
+    def test_configures_ollama_context_from_selected_model_metadata(self, get_context_length):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "config.yaml"
+            config_path.write_text(
+                "model:\n  default: hf-owner-model:latest\n  provider: ollama\n"
+                "  context_length: 4096\n  ollama_num_ctx: 4096\n",
+                encoding="utf-8",
+            )
+
+            configure_hermes_ollama(
+                config_path,
+                "http://127.0.0.1:11434/v1",
+            )
+
+            settings = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+            self.assertEqual(settings["model"]["context_length"], 524288)
+            self.assertEqual(settings["model"]["ollama_num_ctx"], 524288)
+            get_context_length.assert_called_once_with(
+                "hf-owner-model:latest",
+                "http://127.0.0.1:11434/v1",
+            )
 
 
 if __name__ == "__main__":

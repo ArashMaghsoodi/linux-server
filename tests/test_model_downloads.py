@@ -218,6 +218,7 @@ class DownloadJobTests(unittest.TestCase):
                     "size_bytes": 8 * 1024**3,
                     "sha256": None,
                 }],
+                "context_length": 524288,
             },
         })()
         manager = model_downloads.ModelDownloadManager(catalog)
@@ -239,6 +240,7 @@ class DownloadJobTests(unittest.TestCase):
         self.assertEqual(job["status"], "queued")
         self.assertEqual(job["total_bytes"], 8 * 1024**3)
         self.assertRegex(job["model_name"], r"^hf-[a-z0-9-]+-[a-f0-9]{10}:latest$")
+        self.assertEqual(manager._jobs[job["id"]]["_context_length"], 524288)
 
     def test_start_download_rejects_split_gguf_and_its_multipart_metadata(self):
         catalog = type("Catalog", (), {
@@ -278,6 +280,7 @@ class DownloadJobTests(unittest.TestCase):
             "repo_id": "owner/model",
             "filename": "Q4_K_M.gguf",
             "model_name": "hf-owner-model-q4-k-m-0123456789:latest",
+            "_context_length": 524288,
             "status": "queued",
             "progress_percent": 0,
             "bytes_downloaded": 0,
@@ -294,6 +297,13 @@ class DownloadJobTests(unittest.TestCase):
             Path(target).write_bytes(b"GGUF")
             kwargs["progress_callback"](expected_size)
 
+        modelfile = {}
+
+        def capture_modelfile(command, cwd, **kwargs):
+            modelfile["contents"] = (Path(cwd) / "Modelfile").read_text(encoding="utf-8")
+            return process
+
+        popen.side_effect = capture_modelfile
         download.side_effect = fake_download
         with tempfile.TemporaryDirectory() as model_dir, patch.object(
             manager,
@@ -313,6 +323,10 @@ class DownloadJobTests(unittest.TestCase):
         command = popen.call_args.args[0]
         self.assertEqual(command[:3], ["ollama", "create", job["model_name"]])
         self.assertNotIn("shell", popen.call_args.kwargs)
+        self.assertEqual(
+            modelfile["contents"],
+            "FROM ./model.gguf\nPARAMETER num_ctx 524288\n",
+        )
 
     @patch("model_downloads.subprocess.Popen")
     @patch("model_downloads.download_hf_file")

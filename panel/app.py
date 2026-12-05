@@ -580,6 +580,9 @@ def write_hermes_model(provider, model, base_url=None):
         model_config["base_url"] = base_url.rstrip("/")
     elif provider != "custom":
         model_config.pop("base_url", None)
+    ollama_context_length = model_config.pop("ollama_num_ctx", None)
+    if model_config.get("context_length") == ollama_context_length:
+        model_config.pop("context_length", None)
     temp_path = f"{config_path}.tmp"
     with open(temp_path, "w") as config_file:
         yaml.safe_dump(config, config_file, sort_keys=False)

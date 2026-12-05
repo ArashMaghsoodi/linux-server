@@ -292,6 +292,7 @@ class ModelDownloadManager:
                 "repo_id": repo_id,
                 "filename": filename,
                 "model_name": model_name,
+                "_context_length": model.get("context_length"),
                 "status": "queued",
                 "progress_percent": 0,
                 "bytes_downloaded": 0,
@@ -372,7 +373,15 @@ class ModelDownloadManager:
             if job["_cancelled"].is_set():
                 raise DownloadCancelled()
 
-            (staging_directory / "Modelfile").write_text("FROM ./model.gguf\n", encoding="utf-8")
+            model_file_text = "FROM ./model.gguf\n"
+            context_length = job.get("_context_length")
+            if (
+                isinstance(context_length, int)
+                and not isinstance(context_length, bool)
+                and context_length > 0
+            ):
+                model_file_text += f"PARAMETER num_ctx {context_length}\n"
+            (staging_directory / "Modelfile").write_text(model_file_text, encoding="utf-8")
             self._update_job(job_id, status="importing", progress_percent=100)
             process = subprocess.Popen(
                 ["ollama", "create", job["model_name"], "-f", "Modelfile"],

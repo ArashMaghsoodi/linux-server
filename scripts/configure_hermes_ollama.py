@@ -3,11 +3,16 @@
 
 import argparse
 import os
+import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from panel.ollama_context import get_ollama_context_length
 
 
 def configure_hermes_ollama(config_path, base_url):
@@ -44,6 +49,13 @@ def configure_hermes_ollama(config_path, base_url):
         raise ValueError("Hermes Ollama provider config must contain a YAML mapping")
     ollama["base_url"] = base_url.rstrip("/")
 
+    model = config.get("model")
+    if isinstance(model, dict) and model.get("provider") == "ollama":
+        model_name = model.get("default") or model.get("model")
+        context_length = get_ollama_context_length(model_name, base_url)
+        model["context_length"] = context_length
+        model["ollama_num_ctx"] = context_length
+
     path.parent.mkdir(parents=True, exist_ok=True)
     file_descriptor, temporary_path = tempfile.mkstemp(
         prefix=f".{path.name}.",
@@ -71,7 +83,7 @@ def main():
 
     try:
         configure_hermes_ollama(args.config, args.base_url)
-    except (OSError, ValueError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         parser.exit(1, f"Could not configure Hermes Ollama endpoint: {error}\n")
 
 

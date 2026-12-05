@@ -7,6 +7,7 @@ from unittest.mock import patch
 import yaml
 from flask import Flask
 
+from panel import assistant_settings
 from panel.assistant_settings import create_settings_blueprint
 
 
@@ -44,22 +45,29 @@ class AssistantSettingsTests(unittest.TestCase):
         )
         csrf = self.client.get("/settings").json["csrf_token"]
 
-        response = self.client.post(
-            "/settings/model",
-            json={
-                "provider": "ollama",
-                "model": "qwen3.5:2b",
-                "base_url": "",
-                "api_key": "",
-            },
-            headers={"X-CSRF-Token": csrf},
-        )
+        with patch.object(
+            assistant_settings,
+            "get_ollama_context_length",
+            return_value=262144,
+        ):
+            response = self.client.post(
+                "/settings/model",
+                json={
+                    "provider": "ollama",
+                    "model": "qwen3.5:2b",
+                    "base_url": "",
+                    "api_key": "",
+                },
+                headers={"X-CSRF-Token": csrf},
+            )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["provider"], "ollama")
         config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
         self.assertEqual(config["model"]["provider"], "ollama")
         self.assertEqual(config["model"]["default"], "qwen3.5:2b")
+        self.assertEqual(config["model"]["context_length"], 262144)
+        self.assertEqual(config["model"]["ollama_num_ctx"], 262144)
         self.assertNotIn("api_key", config["model"])
         self.assertEqual(
             config["providers"]["ollama"]["base_url"],
@@ -84,6 +92,31 @@ class AssistantSettingsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("does not use an API key", response.json["error"])
         self.assertFalse((self.hermes_home / ".env").exists())
+
+    def test_switching_away_from_ollama_removes_its_derived_context(self):
+        config_path = self.hermes_home / "config.yaml"
+        config_path.write_text(
+            "model:\n  provider: ollama\n  default: qwen3.5:2b\n"
+            "  context_length: 262144\n  ollama_num_ctx: 262144\n",
+            encoding="utf-8",
+        )
+        csrf = self.client.get("/settings").json["csrf_token"]
+
+        response = self.client.post(
+            "/settings/model",
+            json={
+                "provider": "openrouter",
+                "model": "openai/gpt-4.1",
+                "base_url": "",
+                "api_key": "",
+            },
+            headers={"X-CSRF-Token": csrf},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        self.assertNotIn("context_length", config["model"])
+        self.assertNotIn("ollama_num_ctx", config["model"])
 
 
 if __name__ == "__main__":

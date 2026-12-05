@@ -8,6 +8,11 @@ from threading import RLock
 import yaml
 from flask import Blueprint, jsonify, request, session
 
+try:
+    from .ollama_context import get_ollama_context_length
+except ImportError:
+    from ollama_context import get_ollama_context_length
+
 _LOCK = RLock()
 CUSTOM_KEY = 'HERMES_CUSTOM_API_KEY'
 NINEROUTER_URL = 'http://127.0.0.1:20128/v1'
@@ -103,6 +108,13 @@ def _write_model_config(home, provider, model, base_url):
         section.pop('base_url', None)
     if provider == 'ollama':
         section.pop('api_key', None)
+        context_length = get_ollama_context_length(model, base_url or provider_base_url(provider))
+        section['context_length'] = context_length
+        section['ollama_num_ctx'] = context_length
+    else:
+        ollama_context_length = section.pop('ollama_num_ctx', None)
+        if section.get('context_length') == ollama_context_length:
+            section.pop('context_length', None)
     value['model'] = section
     _atomic_write(path, yaml.safe_dump(value, sort_keys=False))
 
@@ -228,12 +240,16 @@ def create_settings_blueprint(login_required, restart_hermes=None):
         # that Hermes never actually saved.
         try:
             current = _config(home)
-            if (current.get('provider') != provider or current.get('default') != model
-                    or (current.get('base_url') or None) != (base_url or None)):
+            if (
+                provider == 'ollama'
+                or current.get('provider') != provider
+                or current.get('default') != model
+                or (current.get('base_url') or None) != (base_url or None)
+            ):
                 _write_model_config(home, provider, model, base_url)
             if api_key and _env(home).get(env_name) != api_key:
                 _upsert_env(home, env_name, api_key)
-        except (OSError, ValueError, yaml.YAMLError):
+        except (OSError, RuntimeError, ValueError, yaml.YAMLError):
             return jsonify(error='Unable to write Hermes settings'), 503
 
         if restart_hermes is None:
